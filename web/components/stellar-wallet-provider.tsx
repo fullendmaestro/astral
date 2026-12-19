@@ -1,6 +1,6 @@
 "use client"
 
-import { Networks } from "@stellar-wallets-kit/kit"
+import { Networks, SwkAppLightTheme } from "@stellar-wallets-kit/kit"
 import { KitProvider } from "@stellar-wallets-kit/react"
 import type { KitConfig } from "@stellar-wallets-kit/core"
 import { defaultModules } from "@stellar-wallets-kit/kit/modules/utils"
@@ -13,5 +13,9 @@ const walletConfig: KitConfig = {
 }
 
 export function StellarWalletProvider({ children }: { children: ReactNode }) {
-  return <KitProvider config={walletConfig}>{children}</KitProvider>
+  return (
+    <KitProvider config={walletConfig} theme={SwkAppLightTheme}>
+      {children}
+    </KitProvider>
+  )
 }

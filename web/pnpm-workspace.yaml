@@ -5,3 +5,7 @@ allowBuilds:
   sharp: true
   unrs-resolver: true
   msw: false
+  '@reown/appkit': true
+  bufferutil: true
+  secp256k1: true
+  utf-8-validate: true
