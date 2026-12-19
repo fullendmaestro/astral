@@ -4,19 +4,16 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "pnpm --filter @astral/hello-world-contract build && next dev",
+    "build": "pnpm --filter @astral/hello-world-contract build && next build",
     "start": "next start",
     "lint": "eslint",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "pnpm --filter @astral/hello-world-contract build && tsc --noEmit"
   },
   "dependencies": {
+    "@astral/hello-world-contract": "workspace:*",
     "@base-ui/react": "^1.10.0",
-    "@stellar-wallets-kit/core": "3.0.0-beta.1",
-    "@stellar-wallets-kit/kit": "3.0.0-beta.1",
-    "@stellar-wallets-kit/react": "3.0.0-beta.1",
-    "@stellar/stellar-sdk": "^17.5.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "lucide-react": "^1.94.0",
