@@ -1,7 +1,7 @@
 # astral
 
-A Soroban Hello World contract with a Next.js frontend that calls the deployed
-contract on Stellar testnet.
+A Soroban Hello World contract with a Vite frontend that calls the deployed
+contract on Stellar Testnet.
 
 ## Requirements
 
@@ -28,21 +28,21 @@ cargo test -p hello-world
 
 ## Run the frontend
 
-The Next.js app and its generated TypeScript contract bindings are in [`web/`](./web).
-The app calls `hello({ to: "Devs!" })` on testnet and displays the returned
-greeting.
+The Vite app and its generated TypeScript contract bindings are in
+[`frontend/`](./frontend). The app calls `hello({ to: "Devs!" })` on Testnet
+and displays the returned greeting.
 
 ```sh
-cd web
+cd frontend
 pnpm install
 pnpm dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The app needs network access
-to Stellar testnet and a deployed contract matching the testnet ID in the
-generated bindings. See the [frontend README](./web/README.md) for details.
+Open [http://localhost:5173](http://localhost:5173). The app needs network
+access to Stellar Testnet and a deployed contract matching the ID in the
+generated bindings. See the [frontend README](./frontend/README.md) for details.
 
-To check or build the frontend, run these from `web/`:
+To check or build the frontend, run these from `frontend/`:
 
 ```sh
 pnpm typecheck

@@ -1,0 +1,10 @@
+packages:
+  - packages/*
+
+allowBuilds:
+  esbuild: true
+  msw: false
+  '@reown/appkit': true
+  bufferutil: true
+  secp256k1: true
+  utf-8-validate: true
