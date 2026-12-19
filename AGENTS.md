@@ -50,7 +50,7 @@ stellar contract invoke \
   -- hello --to world
 ```
 
-The sample `hello_world` contract exposes `hello(to: String) -> Vec<String>`. Replace that with your own functions; `stellar contract invoke --id <id> -- -h` prints the generated CLI for the deployed contract.
+The `astral-treasury` contract exposes `get_owner`, `get_balance`, `deposit`, and `withdraw`. Run `stellar contract invoke --id <id> -- -h` to print the generated CLI for a deployed contract.
 
 ## Further reading
 

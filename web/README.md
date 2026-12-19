@@ -1,21 +1,39 @@
-# Hello World frontend
+# Astral Treasury
 
-This Next.js app calls the `hello` function on the Hello World Soroban contract
-on Stellar testnet and renders the returned greeting.
+The Next.js dashboard for the Astral Phase 1 treasury. Stellar Wallets Kit
+connects supported wallets to Stellar Testnet. The app reads the treasury
+balance and recent contract events, and submits USDC deposits and
+owner-authorized withdrawals.
 
-## Run locally
+## Configure
 
-From this directory, install dependencies and start the development server:
+The app is preconfigured for the Phase 1 Testnet deployment. Copy `.env.example`
+to `.env.local` only if you want to override the contract ID:
+
+```sh
+cp .env.example .env.local
+```
+
+The app is configured for Circle's Stellar Testnet USDC asset and contract.
+To use another treasury deployment, change `NEXT_PUBLIC_TREASURY_CONTRACT_ID`.
+To use another token, update the token details in `lib/stellar.ts`.
+
+## Run and validate
 
 ```sh
 pnpm install
 pnpm dev
 ```
 
-The app renders the result of `hello({ to: "Devs!" })` at
-[http://localhost:3000](http://localhost:3000). The generated TypeScript contract
-bindings are in `packages/hello_world`; the dev and build scripts build them
-before starting Next.js.
+From this directory, the available checks are:
 
-The contract client is configured for testnet in `app/page.tsx` using the
-generated binding's `networks.testnet` values.
+```sh
+pnpm typecheck
+pnpm lint
+pnpm build
+```
+
+The `/dashboard` routes include the overview, deposit, withdrawal, and
+transaction history screens. Contract events are read through Stellar RPC;
+event history is limited by the provider's retention window (typically about
+seven days).
