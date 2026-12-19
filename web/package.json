@@ -4,14 +4,15 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "pnpm --filter @astral/hello-world-contract build && next dev",
+    "build": "pnpm --filter @astral/hello-world-contract build && next build",
     "start": "next start",
     "lint": "eslint",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "pnpm --filter @astral/hello-world-contract build && tsc --noEmit"
   },
   "dependencies": {
+    "@astral/hello-world-contract": "workspace:*",
     "@base-ui/react": "^1.10.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",

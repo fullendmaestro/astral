@@ -1,21 +1,21 @@
-# Next.js template
+# Hello World frontend
 
-This is a Next.js template with shadcn/ui.
+This Next.js app calls the `hello` function on the Hello World Soroban contract
+on Stellar testnet and renders the returned greeting.
 
-## Adding components
+## Run locally
 
-To add components to your app, run the following command:
+From this directory, install dependencies and start the development server:
 
-```bash
-npx shadcn@latest add button
+```sh
+pnpm install
+pnpm dev
 ```
 
-This will place the ui components in the `components` directory.
+The app renders the result of `hello({ to: "Devs!" })` at
+[http://localhost:3000](http://localhost:3000). The generated TypeScript contract
+bindings are in `packages/hello_world`; the dev and build scripts build them
+before starting Next.js.
 
-## Using components
-
-To use the components in your app, import them as follows:
-
-```tsx
-import { Button } from "@/components/ui/button";
-```
+The contract client is configured for testnet in `app/page.tsx` using the
+generated binding's `networks.testnet` values.
