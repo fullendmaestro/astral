@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { Link, useLocation } from "react-router-dom"
 import { Networks } from "@stellar-wallets-kit/kit"
 import {
   useAddress,
@@ -37,21 +38,21 @@ export const NAV_ITEMS: NavItem[] = [
   {
     id: "vault",
     label: "Vault",
-    href: "#vault",
+    href: "/vault",
     description: "Shared treasuries & allocations",
     icon: Vault,
   },
   {
     id: "consensus",
     label: "Consensus",
-    href: "#consensus",
+    href: "/consensus",
     description: "Quorum & approval workflows",
     icon: Scale,
   },
   {
     id: "analytics",
     label: "Analytics",
-    href: "#analytics",
+    href: "/analytics",
     description: "Inflows, outflows & auditing",
     icon: BarChart3,
   },
@@ -87,12 +88,15 @@ export function Navbar({
   const { modules } = useKitState()
   const { authModal, profileModal } = useKitModals()
 
-  const [internalActive, setInternalActive] = useState<NavItemId>("vault")
+  const { pathname } = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const [walletBusy, setWalletBusy] = useState(false)
 
-  const currentActive = activeId ?? internalActive
+  const matchedNavItem = NAV_ITEMS.find(
+    (item) => pathname === item.href || pathname.startsWith(`${item.href}/`)
+  )
+  const currentActive = activeId ?? matchedNavItem?.id ?? "vault"
   const networkLabel = getNetworkLabel(network)
 
   useEffect(() => {
@@ -114,9 +118,6 @@ export function Navbar({
   }, [menuOpen])
 
   const handleNavClick = (item: NavItem) => {
-    if (activeId === undefined) {
-      setInternalActive(item.id)
-    }
     onNavigate?.(item)
     setMenuOpen(false)
   }
@@ -166,8 +167,8 @@ export function Navbar({
           )}
         >
           {/* Brand */}
-          <a
-            href="#top"
+          <Link
+            to="/vault"
             onClick={() => setMenuOpen(false)}
             className="flex shrink-0 items-center gap-2 rounded-full px-1 py-0.5 pr-2 transition-opacity duration-120 ease-out outline-none hover:opacity-85 focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none"
           >
@@ -183,7 +184,7 @@ export function Navbar({
             <span className="text-sm font-bold tracking-[0.06em] text-primary uppercase dark:text-foreground">
               Astral
             </span>
-          </a>
+          </Link>
 
           <div
             aria-hidden="true"
@@ -198,8 +199,8 @@ export function Navbar({
 
               return (
                 <li key={item.id}>
-                  <a
-                    href={item.href}
+                  <Link
+                    to={item.href}
                     aria-current={isActive ? "page" : undefined}
                     onClick={() => handleNavClick(item)}
                     className={cn(
@@ -222,7 +223,7 @@ export function Navbar({
                         {consensusPendingCount}
                       </span>
                     )}
-                  </a>
+                  </Link>
                 </li>
               )
             })}
@@ -318,8 +319,8 @@ export function Navbar({
 
                 return (
                   <li key={item.id}>
-                    <a
-                      href={item.href}
+                    <Link
+                      to={item.href}
                       aria-current={isActive ? "page" : undefined}
                       onClick={() => handleNavClick(item)}
                       className={cn(
@@ -378,7 +379,7 @@ export function Navbar({
                           )}
                         />
                       </span>
-                    </a>
+                    </Link>
                   </li>
                 )
               })}
