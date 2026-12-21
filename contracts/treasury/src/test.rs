@@ -29,9 +29,9 @@ fn owner_can_deposit_and_withdraw_tokens() {
     assert_eq!(client.get_balance(&token), 600);
 
     client.withdraw(&token, &user, &250);
+    assert!(!env.events().all().events().is_empty());
     assert_eq!(client.get_balance(&token), 350);
     assert_eq!(TokenClient::new(&env, &token).balance(&user), 650);
-    assert!(!env.events().all().is_empty());
 }
 
 #[test]
