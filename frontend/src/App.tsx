@@ -47,12 +47,9 @@ export function App() {
   }, [])
 
   return (
-    <>
+    <div id="top" className="flex min-h-screen flex-col bg-background">
       <Navbar />
-      <main
-        id="top"
-        className="flex min-h-svh flex-col items-center justify-center gap-8 p-6 pt-24"
-      >
+      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col items-center justify-center gap-8 px-4 pt-6 pb-10 sm:px-6 lg:px-8">
         <div className="text-center">
           <h1 className="text-4xl font-semibold">
             {greeting || "Stellar Hello World"}
@@ -70,7 +67,7 @@ export function App() {
         </div>
         <WalletConnection />
       </main>
-    </>
+    </div>
   )
 }
 
