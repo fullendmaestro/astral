@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="title desc">
+  <title id="title">Astral symbol</title>
+  <desc id="desc">A precise orbital mark with midnight indigo and cerulean paths around a central treasury core.</desc>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Primary orbit: institutional Midnight Indigo -->
+    <ellipse cx="64" cy="64" rx="47" ry="22" transform="rotate(-42 64 64)" stroke="#1E1B4B" stroke-width="6"/>
+    <!-- Secondary orbit: Cerulean Soroban -->
+    <ellipse cx="64" cy="64" rx="44" ry="19" transform="rotate(42 64 64)" stroke="#006398" stroke-width="5"/>
+  </g>
+  <!-- Shared treasury core and connected satellite -->
+  <circle cx="64" cy="64" r="9.5" fill="#1E1B4B"/>
+  <circle cx="99" cy="31" r="6.5" fill="#006398" stroke="#FFFFFF" stroke-width="2.5"/>
+</svg>

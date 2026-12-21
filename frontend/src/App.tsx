@@ -1,6 +1,7 @@
 import { Client, networks } from "@astral/hello-world-contract"
 import { useEffect, useState } from "react"
 
+import { Navbar } from "@/components/navbar"
 import { WalletConnection } from "@/components/wallet-connection"
 
 const contract = new Client({
@@ -46,24 +47,30 @@ export function App() {
   }, [])
 
   return (
-    <main className="flex min-h-svh flex-col items-center justify-center gap-8 p-6">
-      <div className="text-center">
-        <h1 className="text-4xl font-semibold">
-          {greeting || "Stellar Hello World"}
-        </h1>
-        <p className="mt-3 text-sm text-muted-foreground" aria-live="polite">
-          {loading
-            ? "Calling the Hello World contract on Testnet..."
-            : "Connect a Stellar wallet to get started."}
-        </p>
-        {error && (
-          <p className="mt-3 text-sm text-destructive" role="alert">
-            Could not load the contract greeting: {error}
+    <>
+      <Navbar />
+      <main
+        id="top"
+        className="flex min-h-svh flex-col items-center justify-center gap-8 p-6 pt-24"
+      >
+        <div className="text-center">
+          <h1 className="text-4xl font-semibold">
+            {greeting || "Stellar Hello World"}
+          </h1>
+          <p className="mt-3 text-sm text-muted-foreground" aria-live="polite">
+            {loading
+              ? "Calling the Hello World contract on Testnet..."
+              : "Connect a Stellar wallet to get started."}
           </p>
-        )}
-      </div>
-      <WalletConnection />
-    </main>
+          {error && (
+            <p className="mt-3 text-sm text-destructive" role="alert">
+              Could not load the contract greeting: {error}
+            </p>
+          )}
+        </div>
+        <WalletConnection />
+      </main>
+    </>
   )
 }
 
