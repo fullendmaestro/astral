@@ -8,9 +8,9 @@ importers:
 
   .:
     dependencies:
-      '@astral/hello-world-contract':
+      '@astral/treasury-contract':
         specifier: workspace:*
-        version: link:packages/hello_world
+        version: link:packages/treasury
       '@base-ui/react':
         specifier: ^1.10.0
         version: 1.10.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -130,7 +130,7 @@ importers:
         specifier: ^8
         version: 8.4.4(@types/node@24.19.5)(jiti@2.7.0)
 
-  packages/hello_world:
+  packages/treasury:
     dependencies:
       '@stellar/stellar-sdk':
         specifier: ^17.5.0
@@ -4481,13 +4481,13 @@ snapshots:
 
   '@fontsource-variable/geist@5.3.1': {}
 
-  '@hot-wallet/sdk@1.0.11(bufferutil@4.2.0)(near-api-js@5.1.1)(typescript@6.0.3)':
+  '@hot-wallet/sdk@1.0.11(bufferutil@4.2.0)(near-api-js@5.1.1)(typescript@6.0.3)(utf-8-validate@6.1.0)':
     dependencies:
       '@near-js/crypto': 1.4.2
       '@near-js/utils': 1.1.0
       '@near-wallet-selector/core': 8.10.2(near-api-js@5.1.1)
-      '@solana/wallet-adapter-base': 0.9.28(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@6.0.3))
-      '@solana/web3.js': 1.99.0(bufferutil@4.2.0)(typescript@6.0.3)
+      '@solana/wallet-adapter-base': 0.9.28(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@6.0.3)(utf-8-validate@6.1.0))
+      '@solana/web3.js': 1.99.0(bufferutil@4.2.0)(typescript@6.0.3)(utf-8-validate@6.1.0)
       borsh: 2.0.0
       js-sha256: 0.11.1
       sha1: 1.1.1
@@ -4815,7 +4815,7 @@ snapshots:
     dependencies:
       '@reown/appkit-common': 1.8.21(bufferutil@4.2.0)(typescript@6.0.3)(utf-8-validate@6.1.0)(zod@4.6.7)
       '@reown/appkit-wallet': 1.8.21(bufferutil@4.2.0)(typescript@6.0.3)(utf-8-validate@6.1.0)
-      '@walletconnect/universal-provider': 2.23.7(bufferutil@4.2.0)(typescript@6.0.3)(zod@4.6.7)
+      '@walletconnect/universal-provider': 2.23.7(bufferutil@4.2.0)(typescript@6.0.3)(utf-8-validate@6.1.0)(zod@4.6.7)
       valtio: 2.1.7(@types/react@19.3.4)(react@19.3.1)
       viem: 2.58.14(bufferutil@4.2.0)(typescript@6.0.3)(utf-8-validate@6.1.0)(zod@4.6.7)
     transitivePeerDependencies:
@@ -4994,7 +4994,7 @@ snapshots:
       '@reown/appkit-wallet': 1.8.21(bufferutil@4.2.0)(typescript@6.0.3)(utf-8-validate@6.1.0)
       '@wallet-standard/wallet': 1.1.0
       '@walletconnect/logger': 3.0.2
-      '@walletconnect/universal-provider': 2.23.7(bufferutil@4.2.0)(typescript@6.0.3)(zod@4.6.7)
+      '@walletconnect/universal-provider': 2.23.7(bufferutil@4.2.0)(typescript@6.0.3)(utf-8-validate@6.1.0)(zod@4.6.7)
       valtio: 2.1.7(@types/react@19.3.4)(react@19.3.1)
       viem: 2.58.14(bufferutil@4.2.0)(typescript@6.0.3)(utf-8-validate@6.1.0)(zod@4.6.7)
     optionalDependencies:
@@ -5064,7 +5064,7 @@ snapshots:
       '@reown/appkit-ui': 1.8.21(@types/react@19.3.4)(bufferutil@4.2.0)(react@19.3.1)(typescript@6.0.3)(utf-8-validate@6.1.0)(zod@4.6.7)
       '@reown/appkit-utils': 1.8.21(@types/react@19.3.4)(bufferutil@4.2.0)(debug@4.4.3)(immer@11.2.15)(react@19.3.1)(typescript@6.0.3)(use-sync-external-store@1.7.0(react@19.3.1))(utf-8-validate@6.1.0)(valtio@2.1.7(@types/react@19.3.4)(react@19.3.1))(zod@4.6.7)
       '@reown/appkit-wallet': 1.8.21(bufferutil@4.2.0)(typescript@6.0.3)(utf-8-validate@6.1.0)
-      '@walletconnect/universal-provider': 2.23.7(bufferutil@4.2.0)(typescript@6.0.3)(zod@4.6.7)
+      '@walletconnect/universal-provider': 2.23.7(bufferutil@4.2.0)(typescript@6.0.3)(utf-8-validate@6.1.0)(zod@4.6.7)
       bs58: 6.0.0
       semver: 7.7.2
       valtio: 2.1.7(@types/react@19.3.4)(react@19.3.1)
@@ -5814,10 +5814,10 @@ snapshots:
       - fastestsmallesttextencoderdecoder
     optional: true
 
-  '@solana/wallet-adapter-base@0.9.28(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@6.0.3))':
+  '@solana/wallet-adapter-base@0.9.28(@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@6.0.3)(utf-8-validate@6.1.0))':
     dependencies:
       '@solana/wallet-standard-features': 1.5.0
-      '@solana/web3.js': 1.99.0(bufferutil@4.2.0)(typescript@6.0.3)
+      '@solana/web3.js': 1.99.0(bufferutil@4.2.0)(typescript@6.0.3)(utf-8-validate@6.1.0)
       '@wallet-standard/base': 1.1.1
       '@wallet-standard/features': 1.1.1
       eventemitter3: 5.0.4
@@ -5827,7 +5827,7 @@ snapshots:
       '@wallet-standard/base': 1.1.1
       '@wallet-standard/features': 1.1.1
 
-  '@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@6.0.3)':
+  '@solana/web3.js@1.99.0(bufferutil@4.2.0)(typescript@6.0.3)(utf-8-validate@6.1.0)':
     dependencies:
       '@babel/runtime': 7.29.20
       '@noble/curves': 1.9.7
@@ -5840,7 +5840,7 @@ snapshots:
       bs58: 4.0.1
       buffer: 6.0.3
       fast-stable-stringify: 1.0.0
-      jayson: 4.3.0(bufferutil@4.2.0)
+      jayson: 4.3.0(bufferutil@4.2.0)(utf-8-validate@6.1.0)
       node-fetch: 2.7.0
       rpc-websockets: 9.3.9
       superstruct: 2.0.2
@@ -5912,7 +5912,7 @@ snapshots:
     dependencies:
       '@albedo-link/intent': 0.12.0
       '@creit.tech/xbull-wallet-connect': 0.4.0
-      '@hot-wallet/sdk': 1.0.11(bufferutil@4.2.0)(near-api-js@5.1.1)(typescript@6.0.3)
+      '@hot-wallet/sdk': 1.0.11(bufferutil@4.2.0)(near-api-js@5.1.1)(typescript@6.0.3)(utf-8-validate@6.1.0)
       '@ledgerhq/hw-app-str': 7.2.8
       '@ledgerhq/hw-transport-webusb': 6.29.12
       '@lobstrco/signer-extension-api': 2.0.0
@@ -5922,7 +5922,7 @@ snapshots:
       '@stellar/freighter-api': 6.0.0
       '@stellar/stellar-sdk': 17.5.0(debug@4.4.3)
       '@trezor/connect-web': 10.0.0-beta.1(bufferutil@4.2.0)(tslib@2.9.1)(utf-8-validate@6.1.0)
-      '@walletconnect/sign-client': 2.23.0(bufferutil@4.2.0)(typescript@6.0.3)(zod@4.6.7)
+      '@walletconnect/sign-client': 2.23.0(bufferutil@4.2.0)(typescript@6.0.3)(utf-8-validate@6.1.0)(zod@4.6.7)
       '@walletconnect/types': 2.23.9
       buffer: 6.0.3
     transitivePeerDependencies:
@@ -6392,13 +6392,13 @@ snapshots:
     dependencies:
       '@wallet-standard/base': 1.1.1
 
-  '@walletconnect/core@2.23.0(bufferutil@4.2.0)(typescript@6.0.3)(zod@4.6.7)':
+  '@walletconnect/core@2.23.0(bufferutil@4.2.0)(typescript@6.0.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
     dependencies:
       '@walletconnect/heartbeat': 1.2.2
       '@walletconnect/jsonrpc-provider': 1.0.14
       '@walletconnect/jsonrpc-types': 1.0.4
       '@walletconnect/jsonrpc-utils': 1.0.8
-      '@walletconnect/jsonrpc-ws-connection': 1.0.16(bufferutil@4.2.0)
+      '@walletconnect/jsonrpc-ws-connection': 1.0.16(bufferutil@4.2.0)(utf-8-validate@6.1.0)
       '@walletconnect/keyvaluestorage': 1.1.1
       '@walletconnect/logger': 3.0.0
       '@walletconnect/relay-api': 1.0.11
@@ -6436,13 +6436,13 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@walletconnect/core@2.23.7(bufferutil@4.2.0)(typescript@6.0.3)(zod@4.6.7)':
+  '@walletconnect/core@2.23.7(bufferutil@4.2.0)(typescript@6.0.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
     dependencies:
       '@walletconnect/heartbeat': 1.2.2
       '@walletconnect/jsonrpc-provider': 1.0.14
       '@walletconnect/jsonrpc-types': 1.0.4
       '@walletconnect/jsonrpc-utils': 1.0.8
-      '@walletconnect/jsonrpc-ws-connection': 1.0.16(bufferutil@4.2.0)
+      '@walletconnect/jsonrpc-ws-connection': 1.0.16(bufferutil@4.2.0)(utf-8-validate@6.1.0)
       '@walletconnect/keyvaluestorage': 1.1.1
       '@walletconnect/logger': 3.0.2
       '@walletconnect/relay-api': 1.0.11
@@ -6521,12 +6521,12 @@ snapshots:
       '@walletconnect/jsonrpc-types': 1.0.4
       tslib: 1.14.1
 
-  '@walletconnect/jsonrpc-ws-connection@1.0.16(bufferutil@4.2.0)':
+  '@walletconnect/jsonrpc-ws-connection@1.0.16(bufferutil@4.2.0)(utf-8-validate@6.1.0)':
     dependencies:
       '@walletconnect/jsonrpc-utils': 1.0.8
       '@walletconnect/safe-json': 1.0.2
       events: 3.3.0
-      ws: 7.5.16(bufferutil@4.2.0)
+      ws: 7.5.16(bufferutil@4.2.0)(utf-8-validate@6.1.0)
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -6582,9 +6582,9 @@ snapshots:
     dependencies:
       tslib: 1.14.1
 
-  '@walletconnect/sign-client@2.23.0(bufferutil@4.2.0)(typescript@6.0.3)(zod@4.6.7)':
+  '@walletconnect/sign-client@2.23.0(bufferutil@4.2.0)(typescript@6.0.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
     dependencies:
-      '@walletconnect/core': 2.23.0(bufferutil@4.2.0)(typescript@6.0.3)(zod@4.6.7)
+      '@walletconnect/core': 2.23.0(bufferutil@4.2.0)(typescript@6.0.3)(utf-8-validate@6.1.0)(zod@4.6.7)
       '@walletconnect/events': 1.0.1
       '@walletconnect/heartbeat': 1.2.2
       '@walletconnect/jsonrpc-utils': 1.0.8
@@ -6618,9 +6618,9 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@walletconnect/sign-client@2.23.7(bufferutil@4.2.0)(typescript@6.0.3)(zod@4.6.7)':
+  '@walletconnect/sign-client@2.23.7(bufferutil@4.2.0)(typescript@6.0.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
     dependencies:
-      '@walletconnect/core': 2.23.7(bufferutil@4.2.0)(typescript@6.0.3)(zod@4.6.7)
+      '@walletconnect/core': 2.23.7(bufferutil@4.2.0)(typescript@6.0.3)(utf-8-validate@6.1.0)(zod@4.6.7)
       '@walletconnect/events': 1.0.1
       '@walletconnect/heartbeat': 1.2.2
       '@walletconnect/jsonrpc-utils': 1.0.8
@@ -6745,7 +6745,7 @@ snapshots:
       - ioredis
       - uploadthing
 
-  '@walletconnect/universal-provider@2.23.7(bufferutil@4.2.0)(typescript@6.0.3)(zod@4.6.7)':
+  '@walletconnect/universal-provider@2.23.7(bufferutil@4.2.0)(typescript@6.0.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
     dependencies:
       '@walletconnect/events': 1.0.1
       '@walletconnect/jsonrpc-http-connection': 1.0.8
@@ -6754,7 +6754,7 @@ snapshots:
       '@walletconnect/jsonrpc-utils': 1.0.8
       '@walletconnect/keyvaluestorage': 1.1.1
       '@walletconnect/logger': 3.0.2
-      '@walletconnect/sign-client': 2.23.7(bufferutil@4.2.0)(typescript@6.0.3)(zod@4.6.7)
+      '@walletconnect/sign-client': 2.23.7(bufferutil@4.2.0)(typescript@6.0.3)(utf-8-validate@6.1.0)(zod@4.6.7)
       '@walletconnect/types': 2.23.7
       '@walletconnect/utils': 2.23.7(typescript@6.0.3)(zod@4.6.7)
       es-toolkit: 1.44.0
@@ -7766,15 +7766,15 @@ snapshots:
 
   isexe@3.1.5: {}
 
-  isomorphic-ws@4.0.1(ws@7.5.16(bufferutil@4.2.0)):
+  isomorphic-ws@4.0.1(ws@7.5.16(bufferutil@4.2.0)(utf-8-validate@6.1.0)):
     dependencies:
-      ws: 7.5.16(bufferutil@4.2.0)
+      ws: 7.5.16(bufferutil@4.2.0)(utf-8-validate@6.1.0)
 
   isows@1.0.7(ws@8.23.1(bufferutil@4.2.0)(utf-8-validate@6.1.0)):
     dependencies:
       ws: 8.23.1(bufferutil@4.2.0)(utf-8-validate@6.1.0)
 
-  jayson@4.3.0(bufferutil@4.2.0):
+  jayson@4.3.0(bufferutil@4.2.0)(utf-8-validate@6.1.0):
     dependencies:
       '@types/connect': 3.4.38
       '@types/node': 12.20.55
@@ -7783,11 +7783,11 @@ snapshots:
       delay: 5.0.0
       es6-promisify: 5.0.0
       eyes: 0.1.8
-      isomorphic-ws: 4.0.1(ws@7.5.16(bufferutil@4.2.0))
+      isomorphic-ws: 4.0.1(ws@7.5.16(bufferutil@4.2.0)(utf-8-validate@6.1.0))
       json-stringify-safe: 5.0.1
       stream-json: 1.9.1
       uuid: 8.3.2
-      ws: 7.5.16(bufferutil@4.2.0)
+      ws: 7.5.16(bufferutil@4.2.0)(utf-8-validate@6.1.0)
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -8830,9 +8830,10 @@ snapshots:
       string-width: 4.2.3
       strip-ansi: 6.0.1
 
-  ws@7.5.16(bufferutil@4.2.0):
+  ws@7.5.16(bufferutil@4.2.0)(utf-8-validate@6.1.0):
     optionalDependencies:
       bufferutil: 4.2.0
+      utf-8-validate: 6.1.0
 
   ws@8.23.1(bufferutil@4.2.0)(utf-8-validate@6.1.0):
     optionalDependencies:

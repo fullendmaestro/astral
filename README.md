@@ -1,7 +1,6 @@
 # astral
 
-A Soroban Hello World contract with a Vite frontend that calls the deployed
-contract on Stellar Testnet.
+A Soroban treasury contract with a Vite frontend built on Stellar Testnet.
 
 ## Requirements
 
@@ -19,18 +18,19 @@ stellar contract build
 cargo test
 ```
 
-To build or test only the Hello World contract:
+To build or test only the treasury contract:
 
 ```sh
-stellar contract build --package hello-world
-cargo test -p hello-world
+stellar contract build --package astral-treasury
+cargo test -p astral-treasury
 ```
 
 ## Run the frontend
 
 The Vite app and its generated TypeScript contract bindings are in
-[`frontend/`](./frontend). The app calls `hello({ to: "Devs!" })` on Testnet
-and displays the returned greeting.
+[`frontend/`](./frontend). Configure `VITE_TREASURY_CONTRACT_ID` in
+`frontend/.env.local` (see [`frontend/.env.example`](./frontend/.env.example))
+to connect the Vault deposit and withdraw pages to a deployed treasury contract.
 
 ```sh
 cd frontend
@@ -38,9 +38,8 @@ pnpm install
 pnpm dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173). The app needs network
-access to Stellar Testnet and a deployed contract matching the ID in the
-generated bindings. See the [frontend README](./frontend/README.md) for details.
+Open [http://localhost:5173](http://localhost:5173). See the
+[frontend README](./frontend/README.md) for details.
 
 To check or build the frontend, run these from `frontend/`:
 

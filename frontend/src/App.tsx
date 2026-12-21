@@ -3,7 +3,9 @@ import { Navigate, Route, Routes } from "react-router-dom"
 import { Navbar } from "@/components/navbar"
 import { AnalyticsPage } from "@/pages/analytics-page"
 import { ConsensusPage } from "@/pages/consensus-page"
+import { VaultDepositPage } from "@/pages/vault-deposit-page"
 import { VaultPage } from "@/pages/vault-page"
+import { VaultWithdrawPage } from "@/pages/vault-withdraw-page"
 
 export function App() {
   return (
@@ -13,6 +15,8 @@ export function App() {
         <Routes>
           <Route path="/" element={<Navigate to="/vault" replace />} />
           <Route path="/vault" element={<VaultPage />} />
+          <Route path="/vault/deposit" element={<VaultDepositPage />} />
+          <Route path="/vault/withdraw" element={<VaultWithdrawPage />} />
           <Route path="/consensus" element={<ConsensusPage />} />
           <Route path="/analytics" element={<AnalyticsPage />} />
           <Route path="*" element={<Navigate to="/vault" replace />} />
