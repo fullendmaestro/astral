@@ -26,12 +26,13 @@ Open [http://localhost:5173](http://localhost:5173).
 
 ## Contract bindings
 
-The generated npm package is in `packages/treasury`. Regenerate it from the
-built WASM artifact (after `stellar contract build --package astral-treasury`):
+The generated npm package is in `packages/treasury`. Build the contract from
+`contracts/` with `stellar contract build --package astral-treasury`, then run
+this command from `frontend/` to regenerate it from the built WASM artifact:
 
 ```sh
 npx @stellar/stellar-sdk generate \
-  --wasm ../target/wasm32v1-none/release/astral_treasury.wasm \
+  --wasm ../contracts/target/wasm32v1-none/release/astral_treasury.wasm \
   --output-dir packages/treasury \
   --contract-name Client \
   --overwrite

@@ -1,16 +1,16 @@
 # Agent instructions
 
-This is a Stellar smart-contract workspace (Soroban). Each contract is a workspace member under `contracts/<name>/`.
+This is the Stellar smart-contract workspace (Soroban). Each contract is a workspace member under this directory.
 
 ## Layout
 
 - `Cargo.toml` — workspace root; contract crates inherit `soroban-sdk` from here
-- `contracts/<name>/src/lib.rs` — contract implementation (`#![no_std]`)
-- `contracts/<name>/src/test.rs` — host-side unit tests
+- `<name>/src/lib.rs` — contract implementation (`#![no_std]`)
+- `<name>/src/test.rs` — host-side unit tests
 
 ## Build
 
-From the workspace root:
+From this directory:
 
 ```sh
 stellar contract build
@@ -24,7 +24,7 @@ The `wasm32v1-none` Rust target must be installed (`rustup target add wasm32v1-n
 
 ## Test
 
-Host tests run with the normal Cargo test harness (not on-chain):
+Host tests run with the normal Cargo test harness (not on-chain), from this directory:
 
 ```sh
 cargo test
@@ -34,7 +34,7 @@ A single crate: `cargo test -p <name>`.
 
 ## Deploy and invoke
 
-On testnet, after a successful build:
+From this directory, on testnet, after a successful build:
 
 ```sh
 stellar contract deploy \

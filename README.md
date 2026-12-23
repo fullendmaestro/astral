@@ -14,13 +14,15 @@ A Soroban treasury contract with a Vite frontend built on Stellar Testnet.
 From the repository root:
 
 ```sh
+cd contracts
 stellar contract build
 cargo test
 ```
 
-To build or test only the treasury contract:
+To build or test only the treasury contract, from the repository root:
 
 ```sh
+cd contracts
 stellar contract build --package astral-treasury
 cargo test -p astral-treasury
 ```
