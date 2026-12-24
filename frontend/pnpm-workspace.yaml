@@ -8,3 +8,7 @@ allowBuilds:
   bufferutil: true
   secp256k1: true
   utf-8-validate: true
+
+permissions:
+  '@tanstack/react-table':
+    skills: false
