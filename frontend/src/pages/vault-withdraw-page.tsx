@@ -25,7 +25,13 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { NativeSelect } from "@/components/ui/select"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import {
   SummaryRow,
@@ -300,52 +306,70 @@ export function VaultWithdrawPage() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-2">
             <Label htmlFor="withdraw-vault">Source Vault</Label>
-            <NativeSelect
-              id="withdraw-vault"
+            <Select
               value={selectedVaultId}
-              onChange={(event) => setSelectedVaultId(event.target.value)}
+              onValueChange={(value) => {
+                if (value !== null) setSelectedVaultId(value)
+              }}
             >
-              {VAULT_OPTIONS.map((vault) => (
-                <option key={vault.id} value={vault.id}>
-                  {vault.label}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger id="withdraw-vault" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {VAULT_OPTIONS.map((vault) => (
+                  <SelectItem key={vault.id} value={vault.id}>
+                    {vault.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="withdraw-allocation">Allocation</Label>
-            <NativeSelect
-              id="withdraw-allocation"
+            <Select
               value={selectedAllocationId}
-              onChange={(event) => setSelectedAllocationId(event.target.value)}
+              onValueChange={(value) => {
+                if (value !== null) setSelectedAllocationId(value)
+              }}
             >
-              {ALLOCATION_OPTIONS.map((allocation) => (
-                <option key={allocation.id} value={allocation.id}>
-                  {allocation.label}
-                </option>
-              ))}
-            </NativeSelect>
+              <SelectTrigger id="withdraw-allocation" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {ALLOCATION_OPTIONS.map((allocation) => (
+                  <SelectItem key={allocation.id} value={allocation.id}>
+                    {allocation.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         </div>
 
         <div className="flex flex-col gap-2">
           <Label htmlFor="withdraw-asset">Asset</Label>
-          <NativeSelect
-            id="withdraw-asset"
+          <Select
             value={selectedAssetCode}
-            leadingIcon={<AssetIcon code={selectedAsset.code} />}
-            onChange={(event) => {
-              setSelectedAssetCode(event.target.value as "USDC" | "XLM")
-              setValidationError(null)
+            onValueChange={(value) => {
+              if (value === "USDC" || value === "XLM") {
+                setSelectedAssetCode(value)
+                setValidationError(null)
+              }
             }}
           >
-            {config.assets.map((asset) => (
-              <option key={asset.code} value={asset.code}>
-                {asset.code}
-              </option>
-            ))}
-          </NativeSelect>
+            <SelectTrigger id="withdraw-asset" className="w-full">
+              <AssetIcon code={selectedAsset.code} />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {config.assets.map((asset) => (
+                <SelectItem key={asset.code} value={asset.code}>
+                  {asset.code}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
         <div className="flex flex-col gap-2">
