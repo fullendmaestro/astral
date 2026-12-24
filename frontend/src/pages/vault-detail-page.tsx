@@ -1,40 +1,38 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { Link, useParams } from "react-router-dom"
 import {
-  ArrowDownToLine,
+  ArrowDownLeft,
   ArrowLeft,
-  ArrowUpFromLine,
-  Check,
+  ArrowRight,
+  ArrowUpRight,
   ExternalLink,
   LoaderCircle,
-  ShieldCheck,
-  Users,
+  ShieldAlert,
 } from "lucide-react"
 
+import { AssetIcon } from "@/components/asset-icon"
+import { CopyButton } from "@/components/copy-button"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
-import { Separator } from "@/components/ui/separator"
 import {
   createTreasuryClient,
   fetchTreasuryBalance,
   fetchTreasuryProposals,
   formatAddress,
   formatTokenAmount,
-  getTreasuryConfig,
   getExplorerTxUrl,
+  getTreasuryConfig,
   type VaultAsset,
 } from "@/lib/treasury"
-import { fetchVaultRegistry, type VaultRecord } from "@/lib/vault-api"
+import {
+  fetchVaultRegistry,
+  type VaultMember,
+  type VaultRecord,
+} from "@/lib/vault-api"
+import { cn } from "@/lib/utils"
 
-type TabId = "assets" | "members" | "policies" | "automation"
+type TabId = "assets" | "policies" | "automation"
 
 type VaultDetails = {
   vault: VaultRecord
@@ -42,6 +40,30 @@ type VaultDetails = {
   threshold: number
   balances: Record<string, { value: bigint | null; error?: string }>
   proposals: Awaited<ReturnType<typeof fetchTreasuryProposals>>
+}
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date(value))
+}
+
+function roleBadgeClasses(role: VaultMember["role"]) {
+  if (role === "admin") {
+    return "bg-info-container text-on-info-container"
+  }
+  if (role === "treasurer") {
+    return "bg-type-send-bg text-type-send-text"
+  }
+  return "bg-surface-container-low text-muted-foreground"
+}
+
+function roleLabel(role: VaultMember["role"]) {
+  if (role === "admin") return "Admin"
+  if (role === "treasurer") return "Treasurer"
+  return "Signer"
 }
 
 export function VaultDetailPage() {
@@ -128,68 +150,112 @@ export function VaultDetailPage() {
     return () => controller.abort()
   }, [contractId, config.assets])
 
+  const networkLabel =
+    config.network === "testnet" ? "Stellar Testnet" : "Stellar Mainnet"
+  const stablecoin = config.assets.find((asset) => asset.code === "USDC")
+  const usdcBalance =
+    stablecoin && details ? details.balances[stablecoin.contractId] : undefined
   const pendingProposals =
     details?.proposals.filter((proposal) => !proposal.executed) ?? []
+
   const tabs: { id: TabId; label: string }[] = [
-    { id: "assets", label: "Assets" },
-    { id: "members", label: "Members & roles" },
+    { id: "assets", label: "Assets & Roles" },
     { id: "policies", label: "Policies" },
-    { id: "automation", label: "Automation" },
+    { id: "automation", label: "Automations" },
   ]
 
   return (
     <section className="flex w-full flex-col gap-6">
-      <div>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="mb-3 -ml-2"
-          render={<Link to="/vault" />}
+      {/* Header block */}
+      <div className="flex flex-col gap-2">
+        <Link
+          to="/vault"
+          className="inline-flex w-fit items-center gap-1 text-xs font-semibold text-info transition-colors hover:underline"
         >
-          <ArrowLeft className="mr-1.5 size-4" />
-          All vaults
-        </Button>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="mb-2 flex items-center gap-2">
-              <Badge variant="secondary">
-                {config.network === "testnet"
-                  ? "Stellar Testnet"
-                  : "Stellar Mainnet"}
-              </Badge>
+          <ArrowLeft className="size-3.5" />
+          All Vaults
+        </Link>
+
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="font-heading text-2xl font-bold tracking-tight text-foreground">
+                {details?.vault.name ??
+                  (loading ? "Loading vault..." : "Vault")}
+              </h1>
               {details && (
-                <Badge variant="outline">
-                  {details.threshold} of {details.onChainMembers.length}{" "}
-                  approvals
+                <Badge className="h-6 rounded-md border-transparent bg-success-container px-2.5 text-xs font-semibold text-on-success-container">
+                  {details.threshold}-of-{details.onChainMembers.length} Signers
                 </Badge>
               )}
             </div>
-            <h1 className="text-2xl font-semibold tracking-tight">
-              {details?.vault.name ?? (loading ? "Loading vault..." : "Vault")}
-            </h1>
-            <p className="mt-1.5 font-mono text-xs text-muted-foreground">
-              {formatAddress(contractId, 8, 8)}
-            </p>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1 font-mono">
+                {formatAddress(contractId, 6, 6)}
+                <CopyButton value={contractId} label="Copy vault contract ID" />
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>{networkLabel}</span>
+              {details && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>Created {formatDate(details.vault.created_at)}</span>
+                </>
+              )}
+            </div>
           </div>
-          <div className="flex flex-wrap gap-2">
+
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             <Button
-              size="sm"
+              size="lg"
               variant="outline"
               disabled={loading || !details}
-              render={<Link to={`/vaults/${contractId}/deposit`} />}
-            >
-              <ArrowDownToLine className="mr-2 size-4" />
-              Deposit
-            </Button>
-            <Button
-              size="sm"
-              disabled={loading || !details}
+              className="bg-card px-4 font-semibold"
               render={<Link to={`/vaults/${contractId}/withdraw`} />}
             >
-              <ArrowUpFromLine className="mr-2 size-4" />
-              Propose withdrawal
+              <ArrowUpRight className="size-4" />
+              Withdraw
+            </Button>
+            <Button
+              size="lg"
+              disabled={loading || !details}
+              className="px-4 font-semibold"
+              render={<Link to={`/vaults/${contractId}/deposit`} />}
+            >
+              <ArrowDownLeft className="size-4" />
+              Deposit Asset
             </Button>
           </div>
+        </div>
+      </div>
+
+      {/* Horizontal pill tabs with bottom divider */}
+      <div className="border-b border-border pb-3">
+        <div
+          role="tablist"
+          aria-label="Vault sections"
+          className="flex flex-wrap items-center gap-1"
+        >
+          {tabs.map((item) => {
+            const active = tab === item.id
+            return (
+              <button
+                key={item.id}
+                role="tab"
+                type="button"
+                aria-selected={active}
+                onClick={() => setTab(item.id)}
+                className={cn(
+                  "rounded-lg px-3.5 py-1.5 text-sm whitespace-nowrap transition-colors duration-120 ease-out outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                  active
+                    ? "bg-primary font-semibold text-primary-foreground"
+                    : "font-medium text-muted-foreground hover:bg-surface-container-low hover:text-foreground"
+                )}
+              >
+                {item.label}
+              </button>
+            )
+          })}
         </div>
       </div>
 
@@ -207,73 +273,68 @@ export function VaultDetailPage() {
         </div>
       ) : details ? (
         <>
-          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <SummaryCard
-              label="Members"
-              value={details.onChainMembers.length.toString()}
-              subtext="Fixed on-chain member set"
-              icon={<Users className="size-4" />}
+          {/* 4 KPI Summary Cards */}
+          <section
+            aria-label="Vault metrics"
+            className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+          >
+            <KpiCard
+              label="USDC Balance"
+              value={
+                usdcBalance?.value !== null &&
+                usdcBalance?.value !== undefined &&
+                stablecoin
+                  ? `${formatTokenAmount(usdcBalance.value, stablecoin.decimals)}`
+                  : "—"
+              }
+              footer={
+                usdcBalance?.error
+                  ? "Unable to fetch balance"
+                  : "Live Soroban USDC reserve"
+              }
             />
-            <SummaryCard
-              label="Approval threshold"
-              value={`${details.threshold} of ${details.onChainMembers.length}`}
-              subtext="Unique member approvals"
-              icon={<ShieldCheck className="size-4" />}
+            <KpiCard
+              label="Configured Assets"
+              value={config.assets.length.toString()}
+              footer={config.assets.map((asset) => asset.code).join(" & ") + " supported"}
             />
-            <SummaryCard
-              label="Pending withdrawals"
+            <KpiCard
+              label="Pending Withdrawals"
               value={pendingProposals.length.toString()}
-              subtext="Waiting for threshold"
-              icon={<ArrowUpFromLine className="size-4" />}
+              footer={
+                <Link
+                  to="/consensus"
+                  className="inline-flex items-center gap-1 font-semibold text-info hover:underline"
+                >
+                  Review Queue
+                  <ArrowRight className="size-3.5" />
+                </Link>
+              }
             />
-            <SummaryCard
-              label="Created"
-              value={new Intl.DateTimeFormat(undefined, {
-                month: "short",
-                day: "numeric",
-                year: "numeric",
-              }).format(new Date(details.vault.created_at))}
-              subtext={
+            <KpiCard
+              label="Signer Quorum"
+              value={`${details.threshold} of ${details.onChainMembers.length}`}
+              footer={
                 <a
                   href={getExplorerTxUrl(details.vault.transaction_hash)}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 hover:underline"
+                  className="inline-flex items-center gap-1 font-semibold text-info hover:underline"
                 >
-                  View transaction <ExternalLink className="size-3" />
+                  Creation Tx
+                  <ExternalLink className="size-3" />
                 </a>
               }
-              icon={<Check className="size-4" />}
             />
           </section>
 
-          <div>
-            <div className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg border border-border bg-card p-1">
-              {tabs.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setTab(item.id)}
-                  className={`rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors ${
-                    tab === item.id
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
           {tab === "assets" && (
-            <AssetsTab
+            <AssetsAndRolesTab
+              contractId={contractId}
               assets={config.assets}
-              balances={details.balances}
-              proposals={details.proposals}
+              details={details}
             />
           )}
-          {tab === "members" && <MembersTab details={details} />}
           {tab === "policies" && <UnsupportedTab kind="policy" />}
           {tab === "automation" && <UnsupportedTab kind="automation" />}
         </>
@@ -282,221 +343,305 @@ export function VaultDetailPage() {
   )
 }
 
-function SummaryCard({
+function KpiCard({
   label,
   value,
-  subtext,
-  icon,
+  footer,
 }: {
   label: string
   value: string
-  subtext: ReactNode
-  icon: ReactNode
+  footer: ReactNode
 }) {
   return (
-    <Card size="sm">
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardDescription className="text-[11px] font-medium uppercase tracking-wide">
-          {label}
-        </CardDescription>
-        <span className="text-muted-foreground">{icon}</span>
-      </CardHeader>
-      <CardContent>
-        <div className="text-xl font-semibold tracking-tight tabular-nums">
-          {value}
-        </div>
-        <p className="mt-1 text-xs text-muted-foreground">{subtext}</p>
-      </CardContent>
-    </Card>
-  )
-}
-
-function AssetsTab({
-  assets,
-  balances,
-  proposals,
-}: {
-  assets: VaultAsset[]
-  balances: Record<string, { value: bigint | null; error?: string }>
-  proposals: Awaited<ReturnType<typeof fetchTreasuryProposals>>
-}) {
-  const assetName = (tokenId: string) =>
-    assets.find((asset) => asset.contractId === tokenId)?.code ??
-    formatAddress(tokenId)
-
-  return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(280px,0.7fr)]">
-      <Card>
-        <CardHeader>
-          <CardTitle>Vault assets</CardTitle>
-          <CardDescription>
-            Balances are read directly from the vault contract.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-1">
-          {assets.map((asset) => {
-            const balance = balances[asset.contractId]
-            return (
-              <div
-                key={asset.contractId}
-                className="flex items-center justify-between gap-3 rounded-lg px-3 py-3 hover:bg-muted/50"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="flex size-9 items-center justify-center rounded-full bg-muted text-xs font-semibold">
-                    {asset.code}
-                  </div>
-                  <div>
-                    <p className="font-medium">{asset.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {asset.code}
-                    </p>
-                  </div>
-                </div>
-                <div className="text-right font-medium tabular-nums">
-                  {balance?.value !== null && balance?.value !== undefined
-                    ? formatTokenAmount(balance.value, asset.decimals)
-                    : `Unavailable${balance?.error ? `: ${balance.error}` : ""}`}
-                </div>
-              </div>
-            )
-          })}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Withdrawal proposals</CardTitle>
-          <CardDescription>
-            On-chain status and approval progress.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {proposals.length === 0 ? (
-            <p className="py-4 text-sm text-muted-foreground">
-              No withdrawal proposals yet.
-            </p>
-          ) : (
-            <ul className="divide-y">
-              {proposals
-                .slice()
-                .reverse()
-                .slice(0, 5)
-                .map((proposal) => (
-                  <li key={proposal.id} className="py-3">
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="font-medium">
-                        Proposal #{proposal.id}
-                      </span>
-                      <Badge
-                        variant={proposal.executed ? "secondary" : "outline"}
-                      >
-                        {proposal.executed ? "Executed" : "Pending"}
-                      </Badge>
-                    </div>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {formatTokenAmount(proposal.amount)}{" "}
-                      {assetName(proposal.token)} to{" "}
-                      {formatAddress(proposal.to)}
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {proposal.approvals.length} approval
-                      {proposal.approvals.length === 1 ? "" : "s"}
-                    </p>
-                  </li>
-                ))}
-            </ul>
-          )}
-          <Separator className="my-3" />
-          <Button
-            variant="outline"
-            size="sm"
-            className="w-full"
-            render={<Link to="/consensus" />}
-          >
-            Review approvals
-          </Button>
-        </CardContent>
-      </Card>
+    <div className="flex flex-col justify-between rounded-xl border border-border bg-card p-5 shadow-xs">
+      <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+        {label}
+      </span>
+      <div className="mt-2 font-heading text-2xl font-bold tracking-tight text-foreground tabular-nums">
+        {value}
+      </div>
+      <div className="mt-2 text-xs text-muted-foreground">{footer}</div>
     </div>
   )
 }
 
-function MembersTab({ details }: { details: VaultDetails }) {
+function AssetsAndRolesTab({
+  contractId,
+  assets,
+  details,
+}: {
+  contractId: string
+  assets: VaultAsset[]
+  details: VaultDetails
+}) {
   const onChainSet = new Set(details.onChainMembers)
+  const assetCode = (tokenId: string) =>
+    assets.find((asset) => asset.contractId === tokenId)?.code ??
+    formatAddress(tokenId)
+
+  const recentProposals = details.proposals.slice().reverse().slice(0, 5)
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Vault members</CardTitle>
-        <CardDescription>
-          The contract enforces member addresses. Names and role labels come
-          from the off-chain registry and do not grant different permissions.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {details.vault.members.map((member) => (
-          <div
-            key={member.address}
-            className="flex flex-col justify-between gap-3 rounded-lg border p-4 sm:flex-row sm:items-center"
-          >
-            <div>
-              <p className="font-medium">{member.name}</p>
-              <p className="mt-1 font-mono text-xs text-muted-foreground">
-                {formatAddress(member.address, 8, 8)}
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <Badge variant="outline" className="capitalize">
-                {member.role}
-              </Badge>
-              <Badge
-                variant={
-                  onChainSet.has(member.address) ? "secondary" : "destructive"
-                }
-              >
-                {onChainSet.has(member.address)
-                  ? "On-chain member"
-                  : "Registry mismatch"}
-              </Badge>
+    <div className="flex flex-col gap-8">
+      {/* Main 2-column Stitch grid */}
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(290px,0.85fr)]">
+        {/* Left: Vault Assets Table */}
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-heading text-base font-bold tracking-tight text-foreground">
+              Vault Assets
+            </h2>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8 rounded-lg bg-card px-3 text-xs font-semibold"
+              render={<Link to={`/vaults/${contractId}/deposit`} />}
+            >
+              + Deposit
+            </Button>
+          </div>
+
+          <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-border bg-surface-container-low">
+                    <th className="px-5 py-3 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                      Asset
+                    </th>
+                    <th className="px-4 py-3 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                      Token Contract
+                    </th>
+                    <th className="px-5 py-3 text-right text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                      Balance
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {assets.map((asset) => {
+                    const balance = details.balances[asset.contractId]
+                    return (
+                      <tr
+                        key={asset.contractId}
+                        className="transition-colors duration-120 ease-out hover:bg-surface-container-low/45"
+                      >
+                        <td className="px-5 py-4 align-middle">
+                          <div className="flex items-center gap-3">
+                            <AssetIcon
+                              code={asset.code}
+                              className="size-7 text-[11px]"
+                            />
+                            <div>
+                              <div className="font-heading text-sm font-bold text-foreground">
+                                {asset.code}
+                              </div>
+                              <div className="text-xs text-muted-foreground">
+                                {asset.name}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-4 align-middle">
+                          <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
+                            {formatAddress(asset.contractId, 6, 4)}
+                            <CopyButton
+                              value={asset.contractId}
+                              label={`Copy ${asset.code} contract ID`}
+                            />
+                          </span>
+                        </td>
+                        <td className="px-5 py-4 text-right align-middle">
+                          {balance?.value !== null &&
+                          balance?.value !== undefined ? (
+                            <span className="font-heading text-sm font-bold text-foreground tabular-nums">
+                              {formatTokenAmount(balance.value, asset.decimals)}{" "}
+                              <span className="text-xs font-medium text-muted-foreground">
+                                {asset.code}
+                              </span>
+                            </span>
+                          ) : (
+                            <span className="text-xs text-destructive">
+                              {balance?.error ?? "Unavailable"}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
             </div>
           </div>
-        ))}
-        <div className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">
-          Adding or removing members is not supported by this vault contract.
-          Create a new vault to change the member set.
         </div>
-      </CardContent>
-    </Card>
+
+        {/* Right: Members & Roles List */}
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-heading text-base font-bold tracking-tight text-foreground">
+              Members &amp; Roles
+            </h2>
+            <span className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">
+              Fixed on-chain
+            </span>
+          </div>
+
+          <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+            <ul className="divide-y divide-border">
+              {details.vault.members.map((member) => {
+                const verified = onChainSet.has(member.address)
+                return (
+                  <li
+                    key={member.address}
+                    className="flex items-center justify-between gap-3 px-5 py-4"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate font-heading text-sm font-semibold text-foreground">
+                          {member.name}
+                        </span>
+                        {!verified && (
+                          <span title="Registry mismatch — address not found on-chain">
+                            <ShieldAlert className="size-3.5 text-destructive" />
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-1 font-mono text-xs text-muted-foreground">
+                        <span>{formatAddress(member.address, 4, 4)}</span>
+                        <CopyButton
+                          value={member.address}
+                          label={`Copy ${member.name}'s address`}
+                        />
+                      </div>
+                    </div>
+                    <Badge
+                      className={cn(
+                        "h-6 shrink-0 rounded-md border-transparent px-2.5 text-xs font-semibold",
+                        verified
+                          ? roleBadgeClasses(member.role)
+                          : "bg-error-container text-on-error-container"
+                      )}
+                    >
+                      {verified ? roleLabel(member.role) : "Mismatch"}
+                    </Badge>
+                  </li>
+                )
+              })}
+            </ul>
+            <div className="border-t border-border bg-surface-container-low/65 px-5 py-3 text-xs text-muted-foreground">
+              Member addresses are enforced by the Soroban contract. Labels are
+              stored in the registry.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Recent Withdrawal Proposals for this vault */}
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-heading text-base font-bold tracking-tight text-foreground">
+            Recent Withdrawal Proposals
+          </h2>
+          <Link
+            to="/consensus"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-info hover:underline"
+          >
+            View all in Consensus
+            <ArrowRight className="size-3.5" />
+          </Link>
+        </div>
+
+        <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+          {recentProposals.length === 0 ? (
+            <div className="px-5 py-8 text-center text-sm text-muted-foreground">
+              No withdrawal proposals created for this vault yet.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-border bg-surface-container-low">
+                    <th className="px-5 py-3 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                      Proposal ID
+                    </th>
+                    <th className="px-4 py-3 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                      Type
+                    </th>
+                    <th className="px-4 py-3 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                      Amount
+                    </th>
+                    <th className="px-4 py-3 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                      Recipient
+                    </th>
+                    <th className="px-5 py-3 text-right text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                      Status
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {recentProposals.map((proposal) => (
+                    <tr
+                      key={proposal.id}
+                      className="transition-colors duration-120 ease-out hover:bg-surface-container-low/45"
+                    >
+                      <td className="px-5 py-3.5 font-mono text-xs font-semibold text-foreground">
+                        #{proposal.id}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span className="inline-flex items-center rounded-md bg-type-send-bg px-2 py-0.5 text-xs font-semibold text-type-send-text">
+                          send
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5 font-medium text-foreground tabular-nums">
+                        {formatTokenAmount(proposal.amount)}{" "}
+                        {assetCode(proposal.token)}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
+                          {formatAddress(proposal.to, 6, 4)}
+                          <CopyButton
+                            value={proposal.to}
+                            label="Copy recipient address"
+                          />
+                        </span>
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        {proposal.executed ? (
+                          <Badge className="rounded-md border-transparent bg-success-container px-2.5 text-xs font-semibold text-on-success-container">
+                            Executed
+                          </Badge>
+                        ) : (
+                          <Badge className="rounded-md border-transparent bg-warning-container px-2.5 text-xs font-semibold text-on-warning-container tabular-nums">
+                            Quorum ({proposal.approvals.length}/
+                            {details.threshold})
+                          </Badge>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   )
 }
 
 function UnsupportedTab({ kind }: { kind: "policy" | "automation" }) {
   const isPolicy = kind === "policy"
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          {isPolicy ? "Spending policies" : "Treasury automation"}
-        </CardTitle>
-        <CardDescription>
-          {isPolicy
-            ? "Configure guardrails for how vault assets can be used."
-            : "Schedule and monitor recurring treasury actions."}
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <div className="rounded-lg border border-dashed p-8 text-center">
-          <p className="font-medium">
-            {isPolicy
-              ? "Policies are not available yet"
-              : "Automation is not available yet"}
-          </p>
-          <p className="mx-auto mt-2 max-w-lg text-sm text-muted-foreground">
-            The current vault contract only supports token deposits and
-            threshold-approved withdrawals. This view does not represent
-            on-chain controls.
-          </p>
-        </div>
-      </CardContent>
-    </Card>
+    <div className="rounded-xl border border-dashed border-border bg-card px-6 py-12 text-center shadow-xs">
+      <h2 className="font-heading text-base font-bold text-foreground">
+        {isPolicy
+          ? "Policies are not available yet"
+          : "Automations are not available yet"}
+      </h2>
+      <p className="mx-auto mt-2 max-w-lg text-sm text-muted-foreground">
+        The current Soroban vault contract only supports token deposits and
+        threshold-approved withdrawals. No simulated or off-chain rules are
+        displayed here.
+      </p>
+    </div>
   )
 }

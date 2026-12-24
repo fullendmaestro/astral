@@ -45,6 +45,20 @@
     --color-foreground: var(--foreground);
     --color-background: var(--background);
 
+    /* Astral surfaces & outlines */
+    --color-surface: var(--surface);
+    --color-surface-dim: var(--surface-dim);
+    --color-surface-bright: var(--surface-bright);
+    --color-surface-container-lowest: var(--surface-container-lowest);
+    --color-surface-container-low: var(--surface-container-low);
+    --color-surface-container: var(--surface-container);
+    --color-surface-container-high: var(--surface-container-high);
+    --color-surface-container-highest: var(--surface-container-highest);
+    --color-on-surface: var(--on-surface);
+    --color-on-surface-variant: var(--on-surface-variant);
+    --color-outline: var(--outline);
+    --color-outline-variant: var(--outline-variant);
+
     /* Astral semantic colors */
     --color-success: var(--success);
     --color-success-foreground: var(--on-success);
@@ -217,25 +231,25 @@
     --inverse-on-surface: oklch(0.22495 0.00780 297.21);
 
     /* Semantic status colors */
-    --success: oklch(0.52730 0.13710 150.07);
-    --on-success: oklch(1 0 0);
-    --success-container: oklch(0.96241 0.04338 156.74);
-    --on-success-container: oklch(0.39253 0.08962 152.54);
+    --success: oklch(0.64800 0.14900 151.00);
+    --on-success: oklch(0.18000 0.04500 151.00);
+    --success-container: oklch(0.64800 0.14900 151.00 / 18%);
+    --on-success-container: oklch(0.84000 0.11500 153.00);
 
-    --warning: oklch(0.55528 0.14551 49.00);
-    --on-warning: oklch(1 0 0);
-    --warning-container: oklch(0.96190 0.05803 95.62);
-    --on-warning-container: oklch(0.41371 0.10536 45.90);
+    --warning: oklch(0.76800 0.14500 72.00);
+    --on-warning: oklch(0.22000 0.05500 60.00);
+    --warning-container: oklch(0.76800 0.14500 72.00 / 18%);
+    --on-warning-container: oklch(0.88000 0.11000 84.00);
 
-    --info: oklch(0.47930 0.11465 242.43);
-    --on-info: oklch(1 0 0);
-    --info-container: oklch(0.95674 0.02109 252.50);
-    --on-info-container: oklch(0.30765 0.07302 242.01);
+    --info: oklch(0.73000 0.11500 245.00);
+    --on-info: oklch(0.22120 0.05269 242.21);
+    --info-container: oklch(0.47930 0.11465 242.43 / 28%);
+    --on-info-container: oklch(0.86000 0.08500 245.00);
 
-    --error: oklch(0.50603 0.19265 27.70);
-    --on-error: oklch(1 0 0);
-    --error-container: oklch(0.91825 0.04177 25.23);
-    --on-error-container: oklch(0.41706 0.17015 27.38);
+    --error: oklch(0.68000 0.17500 26.00);
+    --on-error: oklch(0.22000 0.06500 26.00);
+    --error-container: oklch(0.50603 0.19265 27.70 / 26%);
+    --on-error-container: oklch(0.87000 0.09500 26.00);
 
     --type-send-bg: oklch(0.49552 0.23687 301.92 / 18%);
     --type-send-text: oklch(0.83321 0.08075 286.87);

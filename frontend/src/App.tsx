@@ -1,5 +1,9 @@
 import { Navigate, Route, Routes } from "react-router-dom"
 
+import {
+  ConsensusCountProvider,
+  useConsensusCount,
+} from "@/components/consensus-count-context"
 import { Navbar } from "@/components/navbar"
 import { AnalyticsPage } from "@/pages/analytics-page"
 import { ConsensusPage } from "@/pages/consensus-page"
@@ -9,10 +13,12 @@ import { VaultDetailPage } from "@/pages/vault-detail-page"
 import { VaultPage } from "@/pages/vault-page"
 import { VaultWithdrawPage } from "@/pages/vault-withdraw-page"
 
-export function App() {
+function AppShell() {
+  const { pendingCount } = useConsensusCount()
+
   return (
     <div id="top" className="flex min-h-screen flex-col bg-background">
-      <Navbar />
+      <Navbar consensusPendingCount={pendingCount} />
       <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 pt-6 pb-10 sm:px-6 lg:px-8">
         <Routes>
           <Route path="/" element={<Navigate to="/vault" replace />} />
@@ -41,6 +47,14 @@ export function App() {
         </Routes>
       </main>
     </div>
+  )
+}
+
+export function App() {
+  return (
+    <ConsensusCountProvider>
+      <AppShell />
+    </ConsensusCountProvider>
   )
 }
 

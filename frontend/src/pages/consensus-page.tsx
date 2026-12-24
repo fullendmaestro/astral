@@ -1,28 +1,34 @@
-import { useCallback, useEffect, useState } from "react"
-import { Link } from "react-router-dom"
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
+import { Link, useNavigate } from "react-router-dom"
 import {
   useAddress,
   useKitActions,
   useKitModals,
 } from "@stellar-wallets-kit/react"
 import {
+  ArrowRight,
   Check,
+  ChevronDown,
+  ChevronRight,
   ExternalLink,
   LoaderCircle,
+  Plus,
   RefreshCw,
   Scale,
 } from "lucide-react"
 
+import { useConsensusCount } from "@/components/consensus-count-context"
+import { CopyButton } from "@/components/copy-button"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import {
   createTreasuryClient,
   fetchTreasuryProposals,
@@ -33,6 +39,7 @@ import {
   getTreasuryConfig,
 } from "@/lib/treasury"
 import { fetchVaultRegistry, type VaultRecord } from "@/lib/vault-api"
+import { cn } from "@/lib/utils"
 import type { WithdrawalProposal } from "@astral/treasury-contract"
 
 type ProposalRecord = {
@@ -41,11 +48,21 @@ type ProposalRecord = {
   threshold: number
 }
 
+type QueueTab = "queue" | "history"
+
+function recordKey(record: ProposalRecord): string {
+  return `${record.vault.contract_id}:${record.proposal.id}`
+}
+
 export function ConsensusPage() {
+  const navigate = useNavigate()
   const address = useAddress()
   const { signTransaction } = useKitActions()
   const { authModal } = useKitModals()
-  const config = getTreasuryConfig()
+  const { setPendingCount } = useConsensusCount()
+  const config = useMemo(() => getTreasuryConfig(), [])
+
+  const [vaults, setVaults] = useState<VaultRecord[]>([])
   const [records, setRecords] = useState<ProposalRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -53,12 +70,16 @@ export function ConsensusPage() {
   const [actionError, setActionError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [lastTxHash, setLastTxHash] = useState<string | null>(null)
+  const [tab, setTab] = useState<QueueTab>("queue")
+  const [expandedKey, setExpandedKey] = useState<string | null>(null)
+  const [pickerOpen, setPickerOpen] = useState(false)
 
   const load = useCallback(async () => {
     try {
-      const vaults = await fetchVaultRegistry()
+      const registryVaults = await fetchVaultRegistry()
+      setVaults(registryVaults)
       const nextRecords = await Promise.all(
-        vaults.map(async (vault) => {
+        registryVaults.map(async (vault) => {
           const client = createTreasuryClient({ contractId: vault.contract_id })
           const [threshold, proposals] = await Promise.all([
             client.get_threshold(),
@@ -71,11 +92,18 @@ export function ConsensusPage() {
           }))
         })
       )
-      setRecords(
-        nextRecords
-          .flat()
-          .sort((left, right) => right.proposal.id - left.proposal.id)
-      )
+      const flattened = nextRecords
+        .flat()
+        .sort((left, right) => right.proposal.id - left.proposal.id)
+      setRecords(flattened)
+      const nextPending = flattened.filter((r) => !r.proposal.executed)
+      setPendingCount(nextPending.length)
+      setExpandedKey((current) => {
+        if (current && flattened.some((r) => recordKey(r) === current)) {
+          return current
+        }
+        return nextPending[0] ? recordKey(nextPending[0]) : null
+      })
       setError(null)
     } catch (loadError) {
       setError(
@@ -87,7 +115,7 @@ export function ConsensusPage() {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [])
+  }, [setPendingCount])
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => void load(), 0)
@@ -99,12 +127,24 @@ export function ConsensusPage() {
     void load()
   }
 
+  function handleNewProposalClick() {
+    if (vaults.length === 0) {
+      navigate("/vaults/new")
+      return
+    }
+    if (vaults.length === 1) {
+      navigate(`/vaults/${vaults[0].contract_id}/withdraw`)
+      return
+    }
+    setPickerOpen(true)
+  }
+
   async function approve(record: ProposalRecord) {
     if (!address) {
       await authModal()
       return
     }
-    const key = `${record.vault.contract_id}:${record.proposal.id}`
+    const key = recordKey(record)
     setBusyId(key)
     setActionError(null)
     setLastTxHash(null)
@@ -129,8 +169,8 @@ export function ConsensusPage() {
         throw new Error(formatTreasuryError(sent.result.unwrapErr()))
       }
       const executed = sent.result.unwrap()
-      setRecords((current) =>
-        current.map((item) =>
+      setRecords((current) => {
+        const updated = current.map((item) =>
           item.vault.contract_id === record.vault.contract_id &&
           item.proposal.id === record.proposal.id
             ? {
@@ -143,7 +183,9 @@ export function ConsensusPage() {
               }
             : item
         )
-      )
+        setPendingCount(updated.filter((item) => !item.proposal.executed).length)
+        return updated
+      })
     } catch (caught) {
       setActionError(formatTreasuryError(caught))
     } finally {
@@ -152,41 +194,49 @@ export function ConsensusPage() {
   }
 
   const pending = records.filter((record) => !record.proposal.executed)
+  const history = records.filter((record) => record.proposal.executed)
+  const visibleRecords = tab === "queue" ? pending : history
+  const networkLabel =
+    config.network === "testnet" ? "Stellar Testnet" : "Stellar Mainnet"
 
   return (
     <section className="flex w-full flex-col gap-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      {/* Page header */}
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <div className="mb-2 flex items-center gap-2">
-            <Badge variant="secondary">
-              {config.network === "testnet"
-                ? "Stellar Testnet"
-                : "Stellar Mainnet"}
-            </Badge>
-            <span className="text-xs text-muted-foreground">
-              {pending.length} pending
-            </span>
-          </div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Withdrawal approvals
+          <h1 className="font-heading text-2xl font-bold tracking-tight text-foreground">
+            Consensus
           </h1>
-          <p className="mt-1.5 text-sm text-muted-foreground">
-            Review on-chain proposals and add your approval as a vault member.
+          <p className="mt-1 text-[13px] text-muted-foreground">
+            Collaborative Financial Decisions · {pending.length} pending on{" "}
+            {networkLabel}
           </p>
         </div>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={refresh}
-          disabled={loading || refreshing}
-        >
-          {refreshing ? (
-            <LoaderCircle className="mr-2 size-4 animate-spin" />
-          ) : (
-            <RefreshCw className="mr-2 size-4" />
-          )}
-          Refresh
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            onClick={refresh}
+            disabled={loading || refreshing}
+            aria-label="Refresh proposals"
+            title="Refresh proposals"
+            className="size-9 bg-card"
+          >
+            <RefreshCw
+              className={refreshing ? "size-4 animate-spin" : "size-4"}
+            />
+          </Button>
+          <Button
+            type="button"
+            size="lg"
+            onClick={handleNewProposalClick}
+            className="px-4 font-semibold"
+          >
+            <Plus className="size-4" />
+            New Proposal
+          </Button>
+        </div>
       </div>
 
       {(error || actionError) && (
@@ -203,7 +253,7 @@ export function ConsensusPage() {
           <AlertTitle>Approval transaction confirmed</AlertTitle>
           <AlertDescription>
             <a
-              className="inline-flex items-center gap-1 font-mono hover:underline"
+              className="inline-flex items-center gap-1 font-mono text-info hover:underline"
               href={getExplorerTxUrl(lastTxHash)}
               target="_blank"
               rel="noreferrer"
@@ -215,122 +265,408 @@ export function ConsensusPage() {
         </Alert>
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Proposals</CardTitle>
-          <CardDescription>
-            Approval counts and execution status are read from each vault
-            contract.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <div className="flex min-h-40 items-center justify-center gap-2 text-sm text-muted-foreground">
-              <LoaderCircle className="size-4 animate-spin" />
-              Loading proposals...
-            </div>
-          ) : records.length === 0 ? (
-            <div className="flex min-h-48 flex-col items-center justify-center rounded-lg border border-dashed px-5 text-center">
-              <Scale className="mb-3 size-6 text-muted-foreground" />
-              <p className="font-medium">No withdrawal proposals yet</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Proposals created by vault members will appear here.
-              </p>
-            </div>
-          ) : (
-            <ul className="divide-y">
-              {records.map((record) => {
-                const { vault, proposal, threshold } = record
-                const key = `${vault.contract_id}:${proposal.id}`
-                const approved =
-                  !!address && proposal.approvals.includes(address)
-                const canApprove =
-                  !!address &&
-                  !proposal.executed &&
-                  !approved &&
-                  vault.members.some((member) => member.address === address)
-                const asset =
-                  config.assets.find(
-                    (candidate) => candidate.contractId === proposal.token
-                  )?.code ?? formatAddress(proposal.token)
+      {/* Queue / History Tabs & Hint */}
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div
+          role="tablist"
+          aria-label="Proposal view"
+          className="flex items-center gap-2"
+        >
+          <button
+            role="tab"
+            type="button"
+            aria-selected={tab === "queue"}
+            onClick={() => {
+              setTab("queue")
+              setExpandedKey(pending[0] ? recordKey(pending[0]) : null)
+            }}
+            className={cn(
+              "inline-flex h-9 items-center gap-1.5 rounded-lg border px-4 text-sm font-semibold transition-colors duration-120 ease-out outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+              tab === "queue"
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border bg-card text-foreground hover:bg-surface-container-low"
+            )}
+          >
+            Queue
+            {pending.length > 0 && (
+              <span
+                className={cn(
+                  "ml-0.5 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-[11px] leading-none font-semibold tabular-nums",
+                  tab === "queue"
+                    ? "bg-primary-foreground/20 text-primary-foreground"
+                    : "bg-surface-container text-foreground"
+                )}
+              >
+                {pending.length}
+              </span>
+            )}
+          </button>
+          <button
+            role="tab"
+            type="button"
+            aria-selected={tab === "history"}
+            onClick={() => {
+              setTab("history")
+              setExpandedKey(history[0] ? recordKey(history[0]) : null)
+            }}
+            className={cn(
+              "inline-flex h-9 items-center gap-1.5 rounded-lg border px-4 text-sm font-semibold transition-colors duration-120 ease-out outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+              tab === "history"
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border bg-card text-foreground hover:bg-surface-container-low"
+            )}
+          >
+            History
+          </button>
+        </div>
 
-                return (
-                  <li
-                    key={key}
-                    className="-mx-2 flex flex-col gap-3 rounded-lg px-2 py-4 transition-colors hover:bg-muted/30 lg:flex-row lg:items-center lg:justify-between"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Link
-                          to={`/vaults/${vault.contract_id}`}
-                          className="font-medium hover:underline"
+        <p className="text-xs text-muted-foreground">
+          Click any row to inspect signer quorum &amp; Soroban contract details
+        </p>
+      </div>
+
+      {/* Proposals Table */}
+      <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+        {loading ? (
+          <div className="flex min-h-44 items-center justify-center gap-2 text-sm text-muted-foreground">
+            <LoaderCircle className="size-4 animate-spin" />
+            Loading proposals...
+          </div>
+        ) : visibleRecords.length === 0 ? (
+          <div className="flex min-h-52 flex-col items-center justify-center px-6 py-10 text-center">
+            <div className="mb-3 flex size-11 items-center justify-center rounded-full bg-surface-container-low">
+              <Scale className="size-5 text-muted-foreground" />
+            </div>
+            <h2 className="font-heading text-base font-semibold">
+              {tab === "queue"
+                ? "No pending approvals"
+                : "No executed proposals yet"}
+            </h2>
+            <p className="mt-1 max-w-md text-sm text-muted-foreground">
+              {tab === "queue"
+                ? "Withdrawal proposals awaiting member signatures will appear here."
+                : "Executed withdrawals that reached quorum will appear in history."}
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[820px] border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-border bg-surface-container-low">
+                  <th className="px-5 py-3 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                    Proposal ID
+                  </th>
+                  <th className="px-4 py-3 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                    Type
+                  </th>
+                  <th className="px-4 py-3 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                    Amount
+                  </th>
+                  <th className="px-4 py-3 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                    Vault
+                  </th>
+                  <th className="px-4 py-3 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                    Recipient
+                  </th>
+                  <th className="px-4 py-3 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                    Status
+                  </th>
+                  <th className="px-5 py-3 text-right text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                    Action
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {visibleRecords.map((record) => {
+                  const { vault, proposal, threshold } = record
+                  const key = recordKey(record)
+                  const isExpanded = expandedKey === key
+                  const approved =
+                    !!address && proposal.approvals.includes(address)
+                  const isMember =
+                    !!address &&
+                    vault.members.some((member) => member.address === address)
+                  const canApprove =
+                    !proposal.executed && isMember && !approved
+                  const assetMeta = config.assets.find(
+                    (candidate) => candidate.contractId === proposal.token
+                  )
+                  const assetCode =
+                    assetMeta?.code ?? formatAddress(proposal.token)
+                  const quorumPct = Math.min(
+                    100,
+                    Math.round((proposal.approvals.length / threshold) * 100)
+                  )
+
+                  return (
+                    <Fragment key={key}>
+                      <tr
+                        onClick={() =>
+                          setExpandedKey((current) =>
+                            current === key ? null : key
+                          )
+                        }
+                        className="cursor-pointer transition-colors duration-120 ease-out hover:bg-surface-container-low/45"
+                      >
+                        <td className="px-5 py-4 align-middle">
+                          <div className="inline-flex items-center gap-2 font-mono text-xs font-semibold text-foreground">
+                            {isExpanded ? (
+                              <ChevronDown className="size-3.5 text-muted-foreground" />
+                            ) : (
+                              <ChevronRight className="size-3.5 text-muted-foreground" />
+                            )}
+                            AST-{proposal.id.toString().padStart(4, "0")}
+                          </div>
+                        </td>
+
+                        <td className="px-4 py-4 align-middle">
+                          <span className="inline-flex items-center rounded-md bg-type-send-bg px-2.5 py-0.5 text-xs font-semibold text-type-send-text">
+                            send
+                          </span>
+                        </td>
+
+                        <td className="px-4 py-4 align-middle font-heading text-sm font-semibold text-foreground tabular-nums">
+                          {formatTokenAmount(
+                            proposal.amount,
+                            assetMeta?.decimals
+                          )}{" "}
+                          <span className="font-medium text-muted-foreground">
+                            {assetCode}
+                          </span>
+                        </td>
+
+                        <td
+                          className="px-4 py-4 align-middle"
+                          onClick={(event) => event.stopPropagation()}
                         >
-                          {vault.name}
-                        </Link>
-                        <Badge
-                          className={
-                            proposal.executed
-                              ? "border-transparent bg-success-container text-on-success-container"
-                              : "border-transparent bg-warning-container text-on-warning-container"
-                          }
-                        >
-                          {proposal.executed
-                            ? "Executed"
-                            : "Awaiting approvals"}
-                        </Badge>
-                      </div>
-                      <p className="mt-1 text-sm tabular-nums">
-                        {formatTokenAmount(proposal.amount)} {asset} to{" "}
-                        <span className="font-mono text-xs">
-                          {formatAddress(proposal.to, 6, 5)}
-                        </span>
-                      </p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Proposal #{proposal.id} · {proposal.approvals.length} of{" "}
-                        {threshold} approvals · {proposal.approvals.length}{" "}
-                        member
-                        {proposal.approvals.length === 1 ? "" : "s"} approved
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {address && approved && !proposal.executed && (
-                        <Badge className="border-transparent bg-success-container text-on-success-container">
-                          <Check className="mr-1 size-3" />
-                          You approved
-                        </Badge>
-                      )}
-                      {canApprove ? (
-                        <Button
-                          size="sm"
-                          onClick={() => void approve(record)}
-                          disabled={busyId !== null}
-                        >
-                          {busyId === key && (
-                            <LoaderCircle className="mr-2 size-3.5 animate-spin" />
+                          <Link
+                            to={`/vaults/${vault.contract_id}`}
+                            className="font-medium text-foreground transition-colors hover:text-primary hover:underline"
+                          >
+                            {vault.name}
+                          </Link>
+                        </td>
+
+                        <td className="px-4 py-4 align-middle font-mono text-xs text-muted-foreground">
+                          {formatAddress(proposal.to, 4, 4)}
+                        </td>
+
+                        <td className="px-4 py-4 align-middle">
+                          {proposal.executed ? (
+                            <Badge className="h-6 rounded-md border-transparent bg-success-container px-2.5 text-xs font-semibold text-on-success-container">
+                              Executed
+                            </Badge>
+                          ) : (
+                            <Badge className="h-6 rounded-md border-transparent bg-warning-container px-2.5 text-xs font-semibold text-on-warning-container tabular-nums">
+                              Quorum ({proposal.approvals.length}/{threshold})
+                            </Badge>
                           )}
-                          Approve
-                        </Button>
-                      ) : !proposal.executed && !address ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => void authModal().catch(() => {})}
+                        </td>
+
+                        <td
+                          className="px-5 py-4 text-right align-middle"
+                          onClick={(event) => event.stopPropagation()}
                         >
-                          Connect wallet
-                        </Button>
-                      ) : !proposal.executed && address && !approved ? (
-                        <span className="text-xs text-muted-foreground">
-                          Vault member only
-                        </span>
-                      ) : null}
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+                          {canApprove ? (
+                            <Button
+                              size="sm"
+                              onClick={() => void approve(record)}
+                              disabled={busyId !== null}
+                              className="h-8 rounded-lg bg-success px-4 text-xs font-semibold text-success-foreground hover:bg-success/90"
+                            >
+                              {busyId === key && (
+                                <LoaderCircle className="size-3.5 animate-spin" />
+                              )}
+                              Approve
+                            </Button>
+                          ) : approved && !proposal.executed ? (
+                            <Badge className="h-6 rounded-md border-transparent bg-success-container px-2.5 text-xs font-semibold text-on-success-container">
+                              <Check className="size-3" />
+                              You approved
+                            </Badge>
+                          ) : !proposal.executed && !address ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => void authModal().catch(() => {})}
+                              className="h-8 rounded-lg bg-card px-3 text-xs font-semibold"
+                            >
+                              Connect wallet
+                            </Button>
+                          ) : !proposal.executed ? (
+                            <span className="text-xs font-medium text-muted-foreground">
+                              Member only
+                            </span>
+                          ) : (
+                            <span className="text-xs font-medium text-muted-foreground">
+                              Settled
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+
+                      {isExpanded && (
+                        <tr>
+                          <td
+                            colSpan={7}
+                            className="bg-surface-container-low/75 px-8 py-5"
+                          >
+                            <div className="grid gap-5 md:grid-cols-2">
+                              <div>
+                                <div className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                                  From Vault
+                                </div>
+                                <div className="mt-1 flex items-center gap-1.5 font-mono text-xs text-foreground">
+                                  <span>
+                                    {formatAddress(vault.contract_id, 6, 4)}
+                                  </span>
+                                  <CopyButton
+                                    value={vault.contract_id}
+                                    label="Copy vault contract ID"
+                                  />
+                                  <span className="font-sans text-muted-foreground">
+                                    ({vault.name})
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div>
+                                <div className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                                  To Recipient
+                                </div>
+                                <div className="mt-1 flex items-center gap-1.5 font-mono text-xs text-foreground">
+                                  <span>
+                                    {formatAddress(proposal.to, 6, 4)}
+                                  </span>
+                                  <CopyButton
+                                    value={proposal.to}
+                                    label="Copy recipient address"
+                                  />
+                                </div>
+                              </div>
+
+                              <div>
+                                <div className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                                  Quorum Check
+                                </div>
+                                <div className="mt-1.5 flex items-center gap-3">
+                                  <div className="h-1.5 w-32 overflow-hidden rounded-full bg-surface-container-highest">
+                                    <div
+                                      className={cn(
+                                        "h-full rounded-full transition-all duration-200",
+                                        proposal.executed
+                                          ? "bg-success"
+                                          : "bg-info"
+                                      )}
+                                      style={{ width: `${quorumPct}%` }}
+                                    />
+                                  </div>
+                                  <span
+                                    className={cn(
+                                      "text-xs font-medium",
+                                      proposal.executed
+                                        ? "text-on-success-container dark:text-success"
+                                        : "text-info"
+                                    )}
+                                  >
+                                    {proposal.executed
+                                      ? "Threshold met · Executed on-chain"
+                                      : `${proposal.approvals.length} of ${threshold} signed · Auto-executes at quorum`}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div>
+                                <div className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                                  Signatures
+                                </div>
+                                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-foreground">
+                                  {proposal.approvals.length === 0 ? (
+                                    <span className="text-muted-foreground">
+                                      No signatures yet
+                                    </span>
+                                  ) : (
+                                    proposal.approvals.map((signer) => {
+                                      const member = vault.members.find(
+                                        (m) => m.address === signer
+                                      )
+                                      return (
+                                        <span
+                                          key={signer}
+                                          className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 font-mono text-[11px]"
+                                        >
+                                          <Check className="size-3 text-success" />
+                                          {member
+                                            ? `${member.name} (${formatAddress(signer, 4, 4)})`
+                                            : formatAddress(signer, 4, 4)}
+                                        </span>
+                                      )
+                                    })
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3 text-xs text-muted-foreground">
+                              <span>
+                                On-chain Proposal #{proposal.id} · Asset:{" "}
+                                {assetCode}
+                              </span>
+                              <span className="inline-flex items-center gap-1 font-mono">
+                                Soroban Contract:{" "}
+                                {formatAddress(vault.contract_id, 4, 4)}
+                                <CopyButton
+                                  value={vault.contract_id}
+                                  label="Copy Soroban contract ID"
+                                />
+                              </span>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Vault picker dialog for + New Proposal when multiple vaults exist */}
+      <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-heading text-lg font-bold">
+              Select a vault
+            </DialogTitle>
+            <DialogDescription>
+              Choose which vault should initiate this withdrawal proposal.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-2 pt-1">
+            {vaults.map((vault) => (
+              <Link
+                key={vault.contract_id}
+                to={`/vaults/${vault.contract_id}/withdraw`}
+                onClick={() => setPickerOpen(false)}
+                className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3 transition-colors hover:bg-surface-container-low"
+              >
+                <div className="min-w-0">
+                  <div className="truncate font-heading text-sm font-semibold text-foreground">
+                    {vault.name}
+                  </div>
+                  <div className="mt-0.5 font-mono text-xs text-muted-foreground">
+                    {formatAddress(vault.contract_id, 6, 4)} · {vault.threshold}
+                    -of-{vault.members.length} signers
+                  </div>
+                </div>
+                <ArrowRight className="size-4 shrink-0 text-muted-foreground" />
+              </Link>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
     </section>
   )
 }

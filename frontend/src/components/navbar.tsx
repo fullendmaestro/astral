@@ -93,9 +93,16 @@ export function Navbar({
   const [scrolled, setScrolled] = useState(false)
   const [walletBusy, setWalletBusy] = useState(false)
 
-  const matchedNavItem = NAV_ITEMS.find(
-    (item) => pathname === item.href || pathname.startsWith(`${item.href}/`)
-  )
+  const matchedNavItem = NAV_ITEMS.find((item) => {
+    if (item.id === "vault") {
+      return (
+        pathname === "/vault" ||
+        pathname.startsWith("/vault/") ||
+        pathname.startsWith("/vaults/")
+      )
+    }
+    return pathname === item.href || pathname.startsWith(`${item.href}/`)
+  })
   const currentActive = activeId ?? matchedNavItem?.id ?? "vault"
   const networkLabel = getNetworkLabel(network)
 
@@ -201,20 +208,20 @@ export function Navbar({
                     aria-current={isActive ? "page" : undefined}
                     onClick={() => handleNavClick(item)}
                     className={cn(
-                      "inline-flex h-8 items-center gap-2 rounded-full px-4 text-[13px] whitespace-nowrap transition-colors duration-120 ease-out outline-none focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none",
+                      "inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] whitespace-nowrap transition-colors duration-120 ease-out outline-none focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none",
                       isActive
                         ? "bg-primary font-semibold text-primary-foreground"
-                        : "font-medium text-muted-foreground hover:bg-muted hover:text-foreground dark:hover:bg-[var(--surface-container-high)]"
+                        : "font-medium text-foreground/80 hover:bg-muted hover:text-foreground dark:hover:bg-[var(--surface-container-high)]"
                     )}
                   >
                     <span>{item.label}</span>
                     {hasBadge && (
                       <span
                         className={cn(
-                          "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums",
+                          "inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1.5 text-[11px] leading-none font-semibold tabular-nums",
                           isActive
-                            ? "bg-primary-foreground/90 text-primary dark:bg-primary-foreground/15 dark:text-primary-foreground"
-                            : "bg-muted text-foreground dark:bg-[var(--surface-container-high)]"
+                            ? "bg-primary-foreground text-primary"
+                            : "bg-surface-container text-foreground"
                         )}
                       >
                         {consensusPendingCount}
@@ -247,7 +254,7 @@ export function Navbar({
               className={cn(
                 "h-8 rounded-full px-3.5 text-[13px]",
                 address &&
-                  "border border-border/80 bg-muted text-muted-foreground hover:bg-[var(--surface-container)] hover:text-foreground dark:bg-[var(--surface-container-high)] dark:text-foreground dark:hover:bg-[var(--surface-container-highest)]"
+                  "border border-border bg-surface-container-low text-foreground hover:bg-surface-container dark:bg-[var(--surface-container-high)] dark:hover:bg-[var(--surface-container-highest)]"
               )}
             >
               {address ? (
@@ -256,7 +263,7 @@ export function Navbar({
                     aria-hidden="true"
                     className="size-2 shrink-0 rounded-full bg-success"
                   />
-                  <span className="font-mono text-xs font-medium tracking-wide tabular-nums">
+                  <span className="font-mono text-xs font-medium tracking-wide text-muted-foreground tabular-nums">
                     {formatAddress(address)}
                   </span>
                 </>
@@ -275,7 +282,7 @@ export function Navbar({
               onClick={handleToggleTheme}
               aria-label="Toggle color theme"
               title="Toggle theme (D)"
-              className="rounded-full border border-border bg-muted text-muted-foreground hover:bg-[var(--surface-container)] hover:text-foreground dark:bg-[var(--surface-container-high)] dark:hover:bg-[var(--surface-container-highest)]"
+              className="rounded-full border border-border bg-surface-container-low text-muted-foreground hover:bg-surface-container hover:text-foreground dark:bg-[var(--surface-container-high)] dark:hover:bg-[var(--surface-container-highest)]"
             >
               <Sun className="size-3.5 dark:hidden" />
               <Moon className="hidden size-3.5 dark:block" />
