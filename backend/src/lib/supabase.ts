@@ -1,12 +1,17 @@
-import { createClient } from "@supabase/supabase-js";
-import { getSupabaseConfig } from "../config.ts";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import {
+  getSupabaseConfig,
+  getSupabaseSecretConfig,
+} from "../config.ts";
+import type { Database } from "./database.types.ts";
 
-let client: ReturnType<typeof createClient> | undefined;
+let readClient: SupabaseClient<Database> | undefined;
+let writeClient: SupabaseClient<Database> | undefined;
 
 export function getSupabaseClient() {
-  if (!client) {
+  if (!readClient) {
     const { url, key } = getSupabaseConfig();
-    client = createClient(url, key, {
+    readClient = createClient<Database>(url, key, {
       auth: {
         autoRefreshToken: false,
         detectSessionInUrl: false,
@@ -15,5 +20,20 @@ export function getSupabaseClient() {
     });
   }
 
-  return client;
+  return readClient;
+}
+
+export function getSupabaseAdminClient() {
+  if (!writeClient) {
+    const { url, key } = getSupabaseSecretConfig();
+    writeClient = createClient<Database>(url, key, {
+      auth: {
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+        persistSession: false,
+      },
+    });
+  }
+
+  return writeClient;
 }
