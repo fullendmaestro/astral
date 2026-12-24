@@ -45,7 +45,6 @@ export function VaultCreatePage() {
   const [name, setName] = useState("")
   const [creatorName, setCreatorName] = useState("Vault creator")
   const [members, setMembers] = useState<MemberDraft[]>([])
-  const [threshold, setThreshold] = useState("1")
   const [phase, setPhase] = useState<SubmissionPhase>("idle")
   const [error, setError] = useState<string | null>(null)
   const [registrationFailure, setRegistrationFailure] = useState<{
@@ -76,10 +75,7 @@ export function VaultCreatePage() {
   const hasDuplicateMembers =
     new Set(validMembers.map((member) => member.address.trim())).size !==
     validMembers.length
-  const selectedThreshold =
-    validMembers.length > 0
-      ? Math.min(Number(threshold), validMembers.length)
-      : 1
+  const selectedThreshold = Math.max(validMembers.length, 1)
   const creatorIsMember =
     !!address &&
     validMembers.some((member) => member.address.trim() === address)
@@ -378,30 +374,12 @@ export function VaultCreatePage() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="vault-threshold">Approval threshold</Label>
-              <Select
-                value={selectedThreshold.toString()}
-                onValueChange={(value) => value && setThreshold(value)}
-                disabled={
-                  phase !== "idle" ||
-                  registrationFailure !== null ||
-                  validMembers.length === 0
-                }
-              >
-                <SelectTrigger id="vault-threshold" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {validMembers.map((_, index) => (
-                    <SelectItem key={index} value={(index + 1).toString()}>
-                      {index + 1} of {validMembers.length} approvals
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Label>Approval requirement</Label>
+              <div className="flex h-10 items-center rounded-lg border border-input bg-muted/40 px-3 text-sm text-foreground">
+                All {validMembers.length} members
+              </div>
               <p className="text-xs text-muted-foreground">
-                A withdrawal executes when it reaches this many unique member
-                approvals.
+                Every member must approve before a withdrawal can be executed.
               </p>
             </div>
 

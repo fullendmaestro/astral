@@ -125,7 +125,8 @@ vaultRouter.post("/", async (request, response) => {
   if (
     actualMembers.size !== suppliedMembers.size ||
     [...actualMembers].some((member) => !suppliedMembers.has(member)) ||
-    onChainThreshold.result !== input.threshold
+    onChainThreshold.result < 1 ||
+    onChainThreshold.result > actualMembers.size
   ) {
     response.status(422).json({
       error: "Vault metadata does not match the deployed member set and threshold.",
@@ -140,7 +141,7 @@ vaultRouter.post("/", async (request, response) => {
       name: input.name,
       network: network.network,
       creator: input.creator,
-      threshold: input.threshold,
+      threshold: onChainThreshold.result,
       members: input.members,
       transaction_hash: input.transactionHash.toLowerCase(),
     })

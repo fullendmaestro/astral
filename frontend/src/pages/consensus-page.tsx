@@ -193,6 +193,52 @@ export function ConsensusPage() {
     }
   }
 
+  async function execute(record: ProposalRecord) {
+    if (!address) {
+      await authModal()
+      return
+    }
+    const key = recordKey(record)
+    setBusyId(key)
+    setActionError(null)
+    setLastTxHash(null)
+    try {
+      const client = createTreasuryClient({
+        contractId: record.vault.contract_id,
+        publicKey: address,
+        signTransaction,
+      })
+      const transaction = await client.execute_withdrawal({
+        member: address,
+        proposal_id: record.proposal.id,
+      })
+      if (transaction.result.isErr()) {
+        throw new Error(formatTreasuryError(transaction.result.unwrapErr()))
+      }
+      const sent = await transaction.signAndSend()
+      if (sent.sendTransactionResponse?.hash) {
+        setLastTxHash(sent.sendTransactionResponse.hash)
+      }
+      if (sent.result.isErr()) {
+        throw new Error(formatTreasuryError(sent.result.unwrapErr()))
+      }
+      setRecords((current) => {
+        const updated = current.map((item) =>
+          item.vault.contract_id === record.vault.contract_id &&
+          item.proposal.id === record.proposal.id
+            ? { ...item, proposal: { ...item.proposal, executed: true } }
+            : item
+        )
+        setPendingCount(updated.filter((item) => !item.proposal.executed).length)
+        return updated
+      })
+    } catch (caught) {
+      setActionError(formatTreasuryError(caught))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   const pending = records.filter((record) => !record.proposal.executed)
   const history = records.filter((record) => record.proposal.executed)
   const visibleRecords = tab === "queue" ? pending : history
@@ -242,7 +288,7 @@ export function ConsensusPage() {
       {(error || actionError) && (
         <Alert variant="destructive">
           <AlertTitle>
-            {error ? "Proposal data unavailable" : "Approval failed"}
+            {error ? "Proposal data unavailable" : "Transaction failed"}
           </AlertTitle>
           <AlertDescription>{error ?? actionError}</AlertDescription>
         </Alert>
@@ -388,6 +434,10 @@ export function ConsensusPage() {
                     vault.members.some((member) => member.address === address)
                   const canApprove =
                     !proposal.executed && isMember && !approved
+                  const canExecute =
+                    !proposal.executed &&
+                    isMember &&
+                    proposal.approvals.length >= threshold
                   const assetMeta = config.assets.find(
                     (candidate) => candidate.contractId === proposal.token
                   )
@@ -458,7 +508,7 @@ export function ConsensusPage() {
                             </Badge>
                           ) : (
                             <Badge className="h-6 rounded-md border-transparent bg-warning-container px-2.5 text-xs font-semibold text-on-warning-container tabular-nums">
-                              Quorum ({proposal.approvals.length}/{threshold})
+                              Approvals ({proposal.approvals.length}/{threshold})
                             </Badge>
                           )}
                         </td>
@@ -467,7 +517,19 @@ export function ConsensusPage() {
                           className="px-5 py-4 text-right align-middle"
                           onClick={(event) => event.stopPropagation()}
                         >
-                          {canApprove ? (
+                          {canExecute ? (
+                            <Button
+                              size="sm"
+                              onClick={() => void execute(record)}
+                              disabled={busyId !== null}
+                              className="h-8 rounded-lg bg-success px-4 text-xs font-semibold text-success-foreground hover:bg-success/90"
+                            >
+                              {busyId === key && (
+                                <LoaderCircle className="size-3.5 animate-spin" />
+                              )}
+                              Execute
+                            </Button>
+                          ) : canApprove ? (
                             <Button
                               size="sm"
                               onClick={() => void approve(record)}
@@ -571,7 +633,9 @@ export function ConsensusPage() {
                                   >
                                     {proposal.executed
                                       ? "Threshold met · Executed on-chain"
-                                      : `${proposal.approvals.length} of ${threshold} signed · Auto-executes at quorum`}
+                                      : proposal.approvals.length >= threshold
+                                        ? "All members approved · Ready to execute"
+                                        : `${proposal.approvals.length} of ${threshold} members approved · Execution unlocks after all approvals`}
                                   </span>
                                 </div>
                               </div>

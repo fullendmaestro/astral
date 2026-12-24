@@ -246,6 +246,7 @@ export function getTreasuryErrorMessage(code: number): string {
     7: "The withdrawal proposal could not be found.",
     8: "You have already approved this withdrawal.",
     9: "This withdrawal has already executed.",
+    10: "Every vault member must approve before this withdrawal can execute.",
   }
   return (
     messages[code] ?? entry?.message ?? `Treasury contract error (#${code}).`

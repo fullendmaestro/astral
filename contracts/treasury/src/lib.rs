@@ -44,6 +44,7 @@ pub enum TreasuryError {
     ProposalNotFound = 7,
     AlreadyApproved = 8,
     AlreadyExecuted = 9,
+    NotAllApproved = 10,
 }
 
 #[contractevent(topics = ["deposit"], data_format = "single-value")]
@@ -161,10 +162,7 @@ impl TreasuryContract {
 
     pub fn get_threshold(env: Env) -> u32 {
         Self::bump_instance_ttl(&env);
-        env.storage()
-            .instance()
-            .get(&DataKey::Threshold)
-            .expect("treasury threshold must be initialized")
+        Self::member_count(&env)
     }
 
     pub fn get_proposal_count(env: Env) -> u32 {
@@ -254,10 +252,6 @@ impl TreasuryContract {
         }
         .publish(&env);
 
-        if proposal.approvals.len() >= Self::threshold(&env) {
-            Self::execute_withdrawal(&env, &proposal)?;
-        }
-
         Ok(id)
     }
 
@@ -280,12 +274,8 @@ impl TreasuryContract {
 
         proposal.approvals.push_back(member.clone());
         let approval_count = proposal.approvals.len();
-        let executed = approval_count >= Self::threshold(&env);
-        if executed {
-            Self::execute_withdrawal(&env, &proposal)?;
-        } else {
-            Self::set_proposal(&env, &proposal);
-        }
+        let executed = false;
+        Self::set_proposal(&env, &proposal);
 
         WithdrawalApproved {
             proposal_id,
@@ -297,6 +287,27 @@ impl TreasuryContract {
         Ok(executed)
     }
 
+    pub fn execute_withdrawal(
+        env: Env,
+        member: Address,
+        proposal_id: u32,
+    ) -> Result<bool, TreasuryError> {
+        Self::bump_instance_ttl(&env);
+        Self::require_member(&env, &member)?;
+        member.require_auth();
+
+        let proposal = Self::proposal(&env, proposal_id)?;
+        if proposal.executed {
+            return Err(TreasuryError::AlreadyExecuted);
+        }
+        if proposal.approvals.len() < Self::member_count(&env) {
+            return Err(TreasuryError::NotAllApproved);
+        }
+
+        Self::execute_withdrawal_inner(&env, &proposal)?;
+        Ok(true)
+    }
+
     pub fn get_proposal(env: Env, proposal_id: u32) -> Result<WithdrawalProposal, TreasuryError> {
         Self::bump_instance_ttl(&env);
         Self::proposal(&env, proposal_id)
@@ -304,11 +315,11 @@ impl TreasuryContract {
 }
 
 impl TreasuryContract {
-    fn threshold(env: &Env) -> u32 {
+    fn member_count(env: &Env) -> u32 {
         env.storage()
             .instance()
-            .get(&DataKey::Threshold)
-            .expect("treasury threshold must be initialized")
+            .get(&DataKey::MemberCount)
+            .expect("treasury members must be initialized")
     }
 
     fn require_member(env: &Env, member: &Address) -> Result<(), TreasuryError> {
@@ -337,7 +348,7 @@ impl TreasuryContract {
         Self::bump_persistent_ttl(env, &key);
     }
 
-    fn execute_withdrawal(env: &Env, proposal: &WithdrawalProposal) -> Result<(), TreasuryError> {
+    fn execute_withdrawal_inner(env: &Env, proposal: &WithdrawalProposal) -> Result<(), TreasuryError> {
         let token_client = TokenClient::new(env, &proposal.token);
         let balance = token_client.balance(&env.current_contract_address());
         if proposal.amount > balance {
