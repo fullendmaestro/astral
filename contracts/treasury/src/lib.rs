@@ -2,7 +2,7 @@
 
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, token::TokenClient,
-    Address, Env,
+    Address, Env, Vec,
 };
 
 const DAY_IN_LEDGERS: u32 = 17_280;
@@ -10,8 +10,25 @@ const INSTANCE_BUMP_THRESHOLD: u32 = 30 * DAY_IN_LEDGERS;
 const INSTANCE_BUMP_TO: u32 = 120 * DAY_IN_LEDGERS;
 
 #[contracttype]
+#[derive(Clone)]
 enum DataKey {
-    Owner,
+    Member(Address),
+    MemberAt(u32),
+    MemberCount,
+    Threshold,
+    ProposalCount,
+    Proposal(u32),
+}
+
+#[contracttype]
+#[derive(Clone)]
+pub struct WithdrawalProposal {
+    pub id: u32,
+    pub token: Address,
+    pub to: Address,
+    pub amount: i128,
+    pub approvals: Vec<Address>,
+    pub executed: bool,
 }
 
 #[contracterror]
@@ -20,6 +37,13 @@ enum DataKey {
 pub enum TreasuryError {
     InvalidAmount = 1,
     InsufficientBalance = 2,
+    NoMembers = 3,
+    InvalidThreshold = 4,
+    DuplicateMember = 5,
+    NotMember = 6,
+    ProposalNotFound = 7,
+    AlreadyApproved = 8,
+    AlreadyExecuted = 9,
 }
 
 #[contractevent(topics = ["deposit"], data_format = "single-value")]
@@ -31,8 +55,31 @@ pub struct Deposited {
     pub amount: i128,
 }
 
-#[contractevent(topics = ["withdraw"], data_format = "single-value")]
-pub struct Withdrawn {
+#[contractevent(topics = ["withdrawal_proposed"])]
+pub struct WithdrawalProposed {
+    #[topic]
+    pub proposal_id: u32,
+    #[topic]
+    pub proposer: Address,
+    pub token: Address,
+    pub to: Address,
+    pub amount: i128,
+}
+
+#[contractevent(topics = ["withdrawal_approved"])]
+pub struct WithdrawalApproved {
+    #[topic]
+    pub proposal_id: u32,
+    #[topic]
+    pub member: Address,
+    pub approval_count: u32,
+    pub executed: bool,
+}
+
+#[contractevent(topics = ["withdrawal_executed"])]
+pub struct WithdrawalExecuted {
+    #[topic]
+    pub proposal_id: u32,
     #[topic]
     pub token: Address,
     #[topic]
@@ -45,13 +92,97 @@ pub struct TreasuryContract;
 
 #[contractimpl]
 impl TreasuryContract {
-    pub fn __constructor(env: Env, owner: Address) {
-        owner.require_auth();
-        env.storage().instance().set(&DataKey::Owner, &owner);
+    pub fn __constructor(
+        env: Env,
+        members: Vec<Address>,
+        threshold: u32,
+    ) -> Result<(), TreasuryError> {
+        if members.is_empty() {
+            return Err(TreasuryError::NoMembers);
+        }
+        if threshold == 0 || threshold > members.len() {
+            return Err(TreasuryError::InvalidThreshold);
+        }
+
+        let mut member_index = 0_u32;
+        for member in members.iter() {
+            let key = DataKey::Member(member.clone());
+            if env.storage().persistent().has(&key) {
+                return Err(TreasuryError::DuplicateMember);
+            }
+            env.storage().persistent().set(&key, &());
+            Self::bump_persistent_ttl(&env, &key);
+            let index_key = DataKey::MemberAt(member_index);
+            env.storage().persistent().set(&index_key, &member);
+            Self::bump_persistent_ttl(&env, &index_key);
+            member_index += 1;
+        }
+
+        env.storage()
+            .instance()
+            .set(&DataKey::MemberCount, &members.len());
+        env.storage()
+            .instance()
+            .set(&DataKey::Threshold, &threshold);
+        env.storage()
+            .instance()
+            .set(&DataKey::ProposalCount, &0_u32);
+        Ok(())
     }
 
-    pub fn get_owner(env: Env) -> Address {
-        Self::owner(&env)
+    pub fn get_members(env: Env) -> Vec<Address> {
+        Self::bump_instance_ttl(&env);
+        let member_count: u32 = env
+            .storage()
+            .instance()
+            .get(&DataKey::MemberCount)
+            .expect("treasury members must be initialized");
+        let mut members = Vec::new(&env);
+        for index in 0..member_count {
+            let key = DataKey::MemberAt(index);
+            let member: Address = env
+                .storage()
+                .persistent()
+                .get(&key)
+                .expect("treasury member index must be initialized");
+            Self::bump_persistent_ttl(&env, &key);
+            members.push_back(member);
+        }
+        members
+    }
+
+    pub fn get_member_count(env: Env) -> u32 {
+        Self::bump_instance_ttl(&env);
+        env.storage()
+            .instance()
+            .get(&DataKey::MemberCount)
+            .expect("treasury members must be initialized")
+    }
+
+    pub fn get_threshold(env: Env) -> u32 {
+        Self::bump_instance_ttl(&env);
+        env.storage()
+            .instance()
+            .get(&DataKey::Threshold)
+            .expect("treasury threshold must be initialized")
+    }
+
+    pub fn get_proposal_count(env: Env) -> u32 {
+        Self::bump_instance_ttl(&env);
+        env.storage()
+            .instance()
+            .get(&DataKey::ProposalCount)
+            .expect("proposal counter must be initialized")
+    }
+
+    pub fn is_member(env: Env, member: Address) -> bool {
+        Self::bump_instance_ttl(&env);
+        let key = DataKey::Member(member);
+        let is_member = env.storage().persistent().has(&key);
+        if is_member {
+            Self::bump_persistent_ttl(&env, &key);
+        }
+        is_member
     }
 
     pub fn get_balance(env: Env, token: Address) -> i128 {
@@ -81,42 +212,166 @@ impl TreasuryContract {
         Ok(())
     }
 
-    pub fn withdraw(
+    pub fn propose_withdrawal(
         env: Env,
+        proposer: Address,
         token: Address,
         to: Address,
         amount: i128,
-    ) -> Result<(), TreasuryError> {
+    ) -> Result<u32, TreasuryError> {
         Self::bump_instance_ttl(&env);
         if amount <= 0 {
             return Err(TreasuryError::InvalidAmount);
         }
+        Self::require_member(&env, &proposer)?;
+        proposer.require_auth();
 
-        Self::owner(&env).require_auth();
-        let token_client = TokenClient::new(&env, &token);
-        let balance = token_client.balance(&env.current_contract_address());
-        if amount > balance {
-            return Err(TreasuryError::InsufficientBalance);
+        let id: u32 = env
+            .storage()
+            .instance()
+            .get(&DataKey::ProposalCount)
+            .expect("proposal counter must be initialized");
+        let next_id = id.checked_add(1).expect("proposal ID overflow");
+        let proposal = WithdrawalProposal {
+            id,
+            token: token.clone(),
+            to: to.clone(),
+            amount,
+            approvals: Vec::from_array(&env, [proposer.clone()]),
+            executed: false,
+        };
+
+        Self::set_proposal(&env, &proposal);
+        env.storage()
+            .instance()
+            .set(&DataKey::ProposalCount, &next_id);
+        WithdrawalProposed {
+            proposal_id: id,
+            proposer,
+            token,
+            to,
+            amount,
+        }
+        .publish(&env);
+
+        if proposal.approvals.len() >= Self::threshold(&env) {
+            Self::execute_withdrawal(&env, &proposal)?;
         }
 
-        token_client.transfer(&env.current_contract_address(), &to, &amount);
-        Withdrawn { token, to, amount }.publish(&env);
-        Ok(())
+        Ok(id)
+    }
+
+    pub fn approve_withdrawal(
+        env: Env,
+        member: Address,
+        proposal_id: u32,
+    ) -> Result<bool, TreasuryError> {
+        Self::bump_instance_ttl(&env);
+        Self::require_member(&env, &member)?;
+        member.require_auth();
+
+        let mut proposal = Self::proposal(&env, proposal_id)?;
+        if proposal.executed {
+            return Err(TreasuryError::AlreadyExecuted);
+        }
+        if proposal.approvals.contains(&member) {
+            return Err(TreasuryError::AlreadyApproved);
+        }
+
+        proposal.approvals.push_back(member.clone());
+        let approval_count = proposal.approvals.len();
+        let executed = approval_count >= Self::threshold(&env);
+        if executed {
+            Self::execute_withdrawal(&env, &proposal)?;
+        } else {
+            Self::set_proposal(&env, &proposal);
+        }
+
+        WithdrawalApproved {
+            proposal_id,
+            member,
+            approval_count,
+            executed,
+        }
+        .publish(&env);
+        Ok(executed)
+    }
+
+    pub fn get_proposal(env: Env, proposal_id: u32) -> Result<WithdrawalProposal, TreasuryError> {
+        Self::bump_instance_ttl(&env);
+        Self::proposal(&env, proposal_id)
     }
 }
 
 impl TreasuryContract {
-    fn owner(env: &Env) -> Address {
+    fn threshold(env: &Env) -> u32 {
         env.storage()
             .instance()
-            .get(&DataKey::Owner)
-            .expect("treasury owner must be initialized")
+            .get(&DataKey::Threshold)
+            .expect("treasury threshold must be initialized")
+    }
+
+    fn require_member(env: &Env, member: &Address) -> Result<(), TreasuryError> {
+        let key = DataKey::Member(member.clone());
+        if !env.storage().persistent().has(&key) {
+            return Err(TreasuryError::NotMember);
+        }
+        Self::bump_persistent_ttl(env, &key);
+        Ok(())
+    }
+
+    fn proposal(env: &Env, proposal_id: u32) -> Result<WithdrawalProposal, TreasuryError> {
+        let key = DataKey::Proposal(proposal_id);
+        let proposal = env
+            .storage()
+            .persistent()
+            .get(&key)
+            .ok_or(TreasuryError::ProposalNotFound)?;
+        Self::bump_persistent_ttl(env, &key);
+        Ok(proposal)
+    }
+
+    fn set_proposal(env: &Env, proposal: &WithdrawalProposal) {
+        let key = DataKey::Proposal(proposal.id);
+        env.storage().persistent().set(&key, proposal);
+        Self::bump_persistent_ttl(env, &key);
+    }
+
+    fn execute_withdrawal(env: &Env, proposal: &WithdrawalProposal) -> Result<(), TreasuryError> {
+        let token_client = TokenClient::new(env, &proposal.token);
+        let balance = token_client.balance(&env.current_contract_address());
+        if proposal.amount > balance {
+            return Err(TreasuryError::InsufficientBalance);
+        }
+
+        token_client.transfer(
+            &env.current_contract_address(),
+            &proposal.to,
+            &proposal.amount,
+        );
+        let mut executed_proposal = proposal.clone();
+        executed_proposal.executed = true;
+        Self::set_proposal(env, &executed_proposal);
+        WithdrawalExecuted {
+            proposal_id: proposal.id,
+            token: proposal.token.clone(),
+            to: proposal.to.clone(),
+            amount: proposal.amount,
+        }
+        .publish(env);
+        Ok(())
     }
 
     fn bump_instance_ttl(env: &Env) {
         env.storage()
             .instance()
             .extend_ttl(INSTANCE_BUMP_THRESHOLD, INSTANCE_BUMP_TO);
+    }
+
+    fn bump_persistent_ttl(env: &Env, key: &DataKey) {
+        env.storage()
+            .persistent()
+            .extend_ttl(key, INSTANCE_BUMP_THRESHOLD, INSTANCE_BUMP_TO);
     }
 }
 
