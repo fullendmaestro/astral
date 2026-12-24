@@ -43,6 +43,20 @@ pnpm dev
 Open [http://localhost:5173](http://localhost:5173). See the
 [frontend README](./frontend/README.md) for details.
 
+## Run the backend
+
+Set up the Supabase project URL and publishable key in `backend/.env` using
+[`backend/.env.example`](./backend/.env.example), then start the API:
+
+```sh
+cd backend
+pnpm install
+pnpm dev
+```
+
+See the [backend README](./backend/README.md) for Supabase configuration and
+API details. No database tables or migrations are included yet.
+
 To check or build the frontend, run these from `frontend/`:
 
 ```sh
