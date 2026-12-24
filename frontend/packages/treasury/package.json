@@ -1,7 +1,7 @@
 {
   "name": "@astral/treasury-contract",
   "version": "0.0.1",
-  "description": "Generated TypeScript bindings for the Astral Treasury Soroban contract",
+  "description": "Generated TypeScript bindings for Client Stellar contract",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

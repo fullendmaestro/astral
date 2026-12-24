@@ -39,7 +39,7 @@ export const NAV_ITEMS: NavItem[] = [
     id: "vault",
     label: "Vault",
     href: "/vault",
-    description: "Shared treasuries & allocations",
+    description: "Shared treasuries & members",
     icon: Vault,
   },
   {
@@ -153,10 +153,7 @@ export function Navbar({
 
   return (
     <header
-      className={cn(
-        "sticky top-0 z-50 w-full px-4 pt-4 sm:px-6",
-        className
-      )}
+      className={cn("sticky top-0 z-50 w-full px-4 pt-4 sm:px-6", className)}
     >
       <div className="mx-auto flex w-full max-w-7xl flex-col items-center">
         <nav

@@ -1,4 +1,8 @@
-import { Client, TreasuryError } from "@astral/treasury-contract"
+import {
+  Client,
+  TreasuryError,
+  type WithdrawalProposal,
+} from "@astral/treasury-contract"
 import { Networks, StrKey, rpc as StellarRpc } from "@stellar/stellar-sdk"
 
 export const STELLAR_DECIMALS = 7
@@ -20,19 +24,6 @@ export interface AllocationOption {
   label: string
 }
 
-export const VAULT_OPTIONS: readonly VaultOption[] = [
-  { id: "core-operations", label: "Core Operations" },
-  { id: "ecosystem-grants", label: "Ecosystem Grants" },
-  { id: "protocol-reserve", label: "Protocol Reserve" },
-] as const
-
-export const ALLOCATION_OPTIONS: readonly AllocationOption[] = [
-  { id: "operating-expenses", label: "Operating Expenses" },
-  { id: "developer-grants", label: "Developer Grants" },
-  { id: "infrastructure", label: "Infrastructure" },
-  { id: "emergency-reserve", label: "Emergency Reserve" },
-] as const
-
 const DEFAULT_TESTNET_RPC_URL = "https://soroban-testnet.stellar.org"
 const DEFAULT_TESTNET_USDC_SAC =
   "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
@@ -40,18 +31,23 @@ const DEFAULT_TESTNET_XLM_SAC =
   "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
 
 export function getTreasuryConfig() {
-  const network = (
-    import.meta.env.VITE_STELLAR_NETWORK || "testnet"
-  ).toLowerCase()
-  const rpcUrl =
-    import.meta.env.VITE_STELLAR_RPC_URL || DEFAULT_TESTNET_RPC_URL
+  const rawNetwork = (import.meta.env.VITE_STELLAR_NETWORK || "testnet")
+    .trim()
+    .toLowerCase()
+  if (rawNetwork !== "testnet" && rawNetwork !== "mainnet") {
+    throw new Error("VITE_STELLAR_NETWORK must be testnet or mainnet.")
+  }
+
+  const rpcUrl = import.meta.env.VITE_STELLAR_RPC_URL?.trim()
+  if (rawNetwork === "mainnet" && !rpcUrl) {
+    throw new Error("VITE_STELLAR_RPC_URL is required on Mainnet.")
+  }
   const networkPassphrase =
-    import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || Networks.TESTNET
-  const rawContractId = (
-    import.meta.env.VITE_TREASURY_CONTRACT_ID || ""
-  ).trim()
-  const contractId = StrKey.isValidContract(rawContractId) ? rawContractId : ""
-  const hasInvalidContractId = rawContractId.length > 0 && !contractId
+    import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE?.trim() ||
+    (rawNetwork === "mainnet" ? Networks.PUBLIC : Networks.TESTNET)
+  const rawFactoryId = (import.meta.env.VITE_TREASURY_FACTORY_ID || "").trim()
+  const factoryId = StrKey.isValidContract(rawFactoryId) ? rawFactoryId : ""
+  const hasInvalidFactoryId = rawFactoryId.length > 0 && !factoryId
 
   const assets: VaultAsset[] = [
     {
@@ -72,15 +68,21 @@ export function getTreasuryConfig() {
   ]
 
   return {
-    network,
-    rpcUrl,
+    network: rawNetwork,
+    rpcUrl: rpcUrl || DEFAULT_TESTNET_RPC_URL,
     networkPassphrase,
-    contractId,
-    rawContractId,
-    hasInvalidContractId,
-    isConfigured: contractId.length > 0,
+    factoryId,
+    rawFactoryId,
+    hasInvalidFactoryId,
+    isFactoryConfigured: factoryId.length > 0,
     assets,
   }
+}
+
+export function getApiUrl(): string {
+  return (import.meta.env.VITE_API_URL || "http://localhost:3000")
+    .trim()
+    .replace(/\/+$/, "")
 }
 
 export function getRpcServer() {
@@ -150,12 +152,16 @@ export function formatInputDisplayAmount(rawInput: string): string | null {
 
 export function getExplorerTxUrl(hash: string): string {
   const { network } = getTreasuryConfig()
-  const segment = network === "mainnet" || network === "public" ? "public" : "testnet"
+  const segment =
+    network === "mainnet" || network === "public" ? "public" : "testnet"
   return `https://stellar.expert/explorer/${segment}/tx/${hash}`
 }
 
 export interface WalletSigner {
-  (xdr: string, opts?: { address?: string; networkPassphrase?: string }): Promise<{
+  (
+    xdr: string,
+    opts?: { address?: string; networkPassphrase?: string }
+  ): Promise<{
     signedTxXdr: string
     signerAddress?: string
   }>
@@ -177,7 +183,8 @@ export function createTreasuryClient(params: {
       ? async (xdr, opts) => {
           const result = await params.signTransaction!(xdr, {
             address: opts?.address ?? params.publicKey,
-            networkPassphrase: opts?.networkPassphrase ?? config.networkPassphrase,
+            networkPassphrase:
+              opts?.networkPassphrase ?? config.networkPassphrase,
           })
           return {
             signedTxXdr: result.signedTxXdr,
@@ -210,23 +217,39 @@ export async function fetchTreasuryBalance(
   return BigInt(tx.result)
 }
 
-export async function fetchTreasuryOwner(
+export async function fetchTreasuryProposals(
   treasuryContractId: string
-): Promise<string> {
+): Promise<WithdrawalProposal[]> {
   const client = createTreasuryClient({ contractId: treasuryContractId })
-  const tx = await client.get_owner()
-  return tx.result
+  const count = (await client.get_proposal_count()).result
+  const proposals: WithdrawalProposal[] = []
+
+  for (let proposalId = 0; proposalId < count; proposalId += 1) {
+    const proposal = (
+      await client.get_proposal({ proposal_id: proposalId })
+    ).result.unwrap()
+    proposals.push(proposal)
+  }
+
+  return proposals
 }
 
 export function getTreasuryErrorMessage(code: number): string {
   const entry = TreasuryError[code as keyof typeof TreasuryError]
-  if (code === 1) {
-    return "Amount must be greater than zero."
+  const messages: Record<number, string> = {
+    1: "Amount must be greater than zero.",
+    2: "Insufficient treasury balance for this withdrawal.",
+    3: "A vault must have at least one member.",
+    4: "The approval threshold is outside the member count.",
+    5: "Vault member addresses must be unique.",
+    6: "Only vault members can propose or approve withdrawals.",
+    7: "The withdrawal proposal could not be found.",
+    8: "You have already approved this withdrawal.",
+    9: "This withdrawal has already executed.",
   }
-  if (code === 2) {
-    return "Insufficient treasury balance for this withdrawal."
-  }
-  return entry?.message ?? `Treasury contract error (#${code}).`
+  return (
+    messages[code] ?? entry?.message ?? `Treasury contract error (#${code}).`
+  )
 }
 
 export function formatTreasuryError(error: unknown): string {
@@ -256,7 +279,9 @@ export function formatTreasuryError(error: unknown): string {
       if (/trustline|op_no_trust/i.test(msg)) {
         return "Account is missing a trustline for this asset."
       }
-      if (/balance is not sufficient|resulting balance is not within/i.test(msg)) {
+      if (
+        /balance is not sufficient|resulting balance is not within/i.test(msg)
+      ) {
         return "Insufficient token balance to complete this transaction."
       }
       return msg

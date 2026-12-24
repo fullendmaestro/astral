@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react"
+import { Link, useParams } from "react-router-dom"
 import {
   useAddress,
   useKitActions,
@@ -9,7 +10,7 @@ import {
   CheckCircle2,
   ExternalLink,
   Info,
-  Loader2,
+  LoaderCircle,
   Wallet,
 } from "lucide-react"
 
@@ -32,619 +33,536 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Separator } from "@/components/ui/separator"
 import {
   SummaryRow,
   VaultTransferShell,
 } from "@/components/vault-transfer-shell"
 import {
-  ALLOCATION_OPTIONS,
-  STELLAR_DECIMALS,
-  VAULT_OPTIONS,
   createTreasuryClient,
   fetchTreasuryBalance,
-  fetchTreasuryOwner,
   formatAddress,
-  formatInputDisplayAmount,
   formatTokenAmount,
   formatTreasuryError,
   getExplorerTxUrl,
   getTreasuryConfig,
   isValidStellarAccount,
   parseTokenAmount,
+  type VaultAsset,
 } from "@/lib/treasury"
+import { fetchVaultRegistry, type VaultRecord } from "@/lib/vault-api"
 
-type SubmitPhase = "idle" | "simulating" | "signing" | "submitted" | "success"
+type Phase = "idle" | "simulating" | "signing" | "confirming" | "success"
 
 export function VaultWithdrawPage() {
+  const { contractId = "" } = useParams()
   const address = useAddress()
   const { signTransaction } = useKitActions()
   const { authModal } = useKitModals()
-
   const config = useMemo(() => getTreasuryConfig(), [])
 
-  const [selectedVaultId, setSelectedVaultId] = useState(VAULT_OPTIONS[0].id)
-  const [selectedAllocationId, setSelectedAllocationId] = useState(
-    ALLOCATION_OPTIONS[0].id
-  )
-  const [selectedAssetCode, setSelectedAssetCode] = useState<"USDC" | "XLM">(
-    "USDC"
-  )
-  const [amountInput, setAmountInput] = useState("")
-  const [recipientInput, setRecipientInput] = useState("")
-
-  const [balanceTick, setBalanceTick] = useState(0)
-  const [balanceState, setBalanceState] = useState<{
+  const [vaultResult, setVaultResult] = useState<{
+    contractId: string
+    vault?: VaultRecord
+    error?: string
+  } | null>(null)
+  const [memberResult, setMemberResult] = useState<{
+    key: string
+    status: "member" | "not-member" | "error"
+    threshold: number | null
+    error?: string
+  } | null>(null)
+  const [assetId, setAssetId] = useState(config.assets[0]?.contractId ?? "")
+  const [amount, setAmount] = useState("")
+  const [recipient, setRecipient] = useState("")
+  const [balanceResult, setBalanceResult] = useState<{
     key: string
     value: bigint | null
     error: string | null
-  }>({ key: "", value: null, error: null })
-  const [ownerState, setOwnerState] = useState<{
-    contractId: string
-    owner: string | null
-  }>({ contractId: "", owner: null })
-
+  } | null>(null)
+  const [phase, setPhase] = useState<Phase>("idle")
   const [reviewOpen, setReviewOpen] = useState(false)
-  const [submitPhase, setSubmitPhase] = useState<SubmitPhase>("idle")
-  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [proposalId, setProposalId] = useState<number | null>(null)
+  const [proposalExecuted, setProposalExecuted] = useState(false)
   const [txHash, setTxHash] = useState<string | null>(null)
-  const [validationError, setValidationError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
   const selectedAsset =
-    config.assets.find((asset) => asset.code === selectedAssetCode) ??
+    config.assets.find((asset) => asset.contractId === assetId) ??
     config.assets[0]
-  const selectedVault =
-    VAULT_OPTIONS.find((vault) => vault.id === selectedVaultId) ??
-    VAULT_OPTIONS[0]
-  const selectedAllocation =
-    ALLOCATION_OPTIONS.find((item) => item.id === selectedAllocationId) ??
-    ALLOCATION_OPTIONS[0]
-
-  const trimmedRecipient = recipientInput.trim()
-  const recipientValid =
-    trimmedRecipient.length > 0 && isValidStellarAccount(trimmedRecipient)
   const parsedAmount = useMemo(
-    () => parseTokenAmount(amountInput, selectedAsset.decimals),
-    [amountInput, selectedAsset.decimals]
+    () => parseTokenAmount(amount, selectedAsset?.decimals),
+    [amount, selectedAsset?.decimals]
   )
-  const formattedSummaryAmount = useMemo(
-    () => formatInputDisplayAmount(amountInput),
-    [amountInput]
-  )
-
-  const balanceKey = config.contractId
-    ? `${config.contractId}:${selectedAsset.contractId}:${balanceTick}`
-    : ""
-  const treasuryBalance =
-    balanceKey && balanceState.key === balanceKey ? balanceState.value : null
-  const balanceError =
-    balanceKey && balanceState.key === balanceKey ? balanceState.error : null
-  const balanceLoading = Boolean(balanceKey) && balanceState.key !== balanceKey
-  const treasuryOwner =
-    config.contractId && ownerState.contractId === config.contractId
-      ? ownerState.owner
-      : null
-
-  const isOwnerMismatch =
-    Boolean(address) &&
-    Boolean(treasuryOwner) &&
-    address !== treasuryOwner
+  const trimmedRecipient = recipient.trim()
+  const recipientValid = isValidStellarAccount(trimmedRecipient)
+  const activeVaultResult =
+    vaultResult?.contractId === contractId ? vaultResult : null
+  const vault = activeVaultResult?.vault ?? null
+  const vaultLoading = activeVaultResult === null
+  const vaultError = activeVaultResult?.error ?? null
+  const memberKey = address && vault ? `${vault.contract_id}:${address}` : ""
+  const activeMemberResult =
+    memberKey && memberResult?.key === memberKey ? memberResult : null
+  const memberStatus =
+    !address || !vault ? "unknown" : (activeMemberResult?.status ?? "loading")
+  const threshold = activeMemberResult?.threshold ?? null
+  const balanceKey =
+    vault && selectedAsset
+      ? `${vault.contract_id}:${selectedAsset.contractId}`
+      : ""
+  const activeBalanceResult =
+    balanceKey && balanceResult?.key === balanceKey ? balanceResult : null
+  const vaultBalance = activeBalanceResult?.value ?? null
+  const balanceError = activeBalanceResult?.error ?? null
+  const balanceLoading = Boolean(balanceKey) && activeBalanceResult === null
+  const busy = phase !== "idle" && phase !== "success"
 
   useEffect(() => {
-    if (!config.contractId || !balanceKey) return
-
-    let cancelled = false
-
-    fetchTreasuryBalance(config.contractId, selectedAsset.contractId)
-      .then((balance) => {
-        if (!cancelled) {
-          setBalanceState({ key: balanceKey, value: balance, error: null })
-        }
+    const controller = new AbortController()
+    fetchVaultRegistry(controller.signal)
+      .then((vaults) => {
+        const record = vaults.find((item) => item.contract_id === contractId)
+        if (!record)
+          throw new Error("This vault is not in the Astral registry.")
+        setVaultResult({ contractId, vault: record })
       })
-      .catch(() => {
-        if (!cancelled) {
-          setBalanceState({
-            key: balanceKey,
-            value: null,
-            error: `Unable to load treasury ${selectedAsset.code} balance`,
+      .catch((loadError) => {
+        if (!controller.signal.aborted) {
+          setVaultResult({
+            contractId,
+            error:
+              loadError instanceof Error
+                ? loadError.message
+                : "Unable to load vault.",
           })
         }
       })
-
-    return () => {
-      cancelled = true
-    }
-  }, [config.contractId, balanceKey, selectedAsset.contractId, selectedAsset.code])
+    return () => controller.abort()
+  }, [contractId])
 
   useEffect(() => {
-    if (!config.contractId) return
-
+    if (!address || !vault || !memberKey) return
     let cancelled = false
-    const activeContractId = config.contractId
-
-    fetchTreasuryOwner(activeContractId)
-      .then((owner) => {
+    const client = createTreasuryClient({ contractId: vault.contract_id })
+    Promise.all([client.is_member({ member: address }), client.get_threshold()])
+      .then(([memberResult, thresholdResult]) => {
+        if (cancelled) return
+        setMemberResult({
+          key: memberKey,
+          status: memberResult.result ? "member" : "not-member",
+          threshold: thresholdResult.result,
+        })
+      })
+      .catch((membershipError) => {
         if (!cancelled) {
-          setOwnerState({ contractId: activeContractId, owner })
+          setMemberResult({
+            key: memberKey,
+            status: "error",
+            threshold: null,
+            error:
+              membershipError instanceof Error
+                ? membershipError.message
+                : "Unable to verify vault membership on-chain.",
+          })
         }
       })
-      .catch(() => {
-        if (!cancelled) {
-          setOwnerState({ contractId: activeContractId, owner: null })
-        }
-      })
-
     return () => {
       cancelled = true
     }
-  }, [config.contractId])
+  }, [address, memberKey, vault])
 
-  const handleMax = () => {
-    if (treasuryBalance === null || treasuryBalance <= 0n) return
-    const divisor = 10n ** BigInt(STELLAR_DECIMALS)
-    const whole = treasuryBalance / divisor
-    const fraction = (treasuryBalance % divisor)
-      .toString()
-      .padStart(STELLAR_DECIMALS, "0")
-      .replace(/0+$/, "")
-    setAmountInput(fraction ? `${whole}.${fraction}` : `${whole}`)
-    setValidationError(null)
-  }
+  useEffect(() => {
+    if (!vault || !selectedAsset || !balanceKey) return
+    let cancelled = false
+    fetchTreasuryBalance(vault.contract_id, selectedAsset.contractId)
+      .then((balance) => {
+        if (!cancelled) {
+          setBalanceResult({ key: balanceKey, value: balance, error: null })
+        }
+      })
+      .catch((balanceLoadError) => {
+        if (!cancelled) {
+          setBalanceResult({
+            key: balanceKey,
+            value: null,
+            error:
+              balanceLoadError instanceof Error
+                ? balanceLoadError.message
+                : `Unable to load vault ${selectedAsset.code} balance.`,
+          })
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [balanceKey, selectedAsset, vault])
 
-  const validateBeforeReview = (): string | null => {
-    if (config.hasInvalidContractId) {
-      return "VITE_TREASURY_CONTRACT_ID is not a valid Soroban contract ID (expected C...)."
+  function validate(): string | null {
+    if (!vault)
+      return "Select a registered vault before proposing a withdrawal."
+    if (!address) return "Connect a vault member wallet before proposing."
+    if (memberStatus === "loading" || memberStatus === "unknown") {
+      return "Wait for the connected wallet's vault membership to be verified."
     }
-    if (!config.isConfigured) {
-      return "Set VITE_TREASURY_CONTRACT_ID in frontend/.env.local to connect to your deployed treasury contract."
+    if (memberStatus === "error") {
+      return "Vault membership could not be verified. Refresh the page and try again."
     }
-    if (!address) {
-      return "Connect the treasury owner wallet before reviewing a withdrawal."
+    if (memberStatus !== "member") {
+      return "Only an on-chain vault member can propose a withdrawal."
     }
-    if (isOwnerMismatch && treasuryOwner) {
-      return `Only the treasury owner (${formatAddress(treasuryOwner, 5, 5)}) can authorize withdrawals.`
+    if (!selectedAsset) return "No supported asset is configured."
+    if (!parsedAmount)
+      return "Enter a positive amount with up to 7 decimal places."
+    if (vaultBalance !== null && parsedAmount > vaultBalance) {
+      return `Amount exceeds the vault balance of ${formatTokenAmount(vaultBalance)} ${selectedAsset.code}.`
     }
-    if (!parsedAmount) {
-      return "Enter a valid positive amount (up to 7 decimal places)."
-    }
-    if (treasuryBalance !== null && parsedAmount > treasuryBalance) {
-      return `Amount exceeds the available treasury balance (${formatTokenAmount(treasuryBalance)} ${selectedAsset.code}).`
-    }
-    if (!trimmedRecipient) {
-      return "Enter a recipient Stellar wallet address (G...)."
-    }
-    if (!recipientValid) {
-      return "Recipient must be a valid Stellar public key starting with G."
-    }
+    if (!recipientValid)
+      return "Enter a valid Stellar recipient address (G...)."
     return null
   }
 
-  const handleReviewSubmit = (event: FormEvent<HTMLFormElement>) => {
+  function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const error = validateBeforeReview()
-    setValidationError(error)
-    if (error) return
-
-    setSubmitError(null)
-    setSubmitPhase("idle")
-    setTxHash(null)
+    setError(null)
+    const validationError = validate()
+    if (validationError) {
+      setError(validationError)
+      return
+    }
     setReviewOpen(true)
   }
 
-  const handleConfirmWithdrawal = async () => {
-    if (!address || !parsedAmount || !recipientValid || !config.contractId) {
+  async function submit() {
+    setError(null)
+    const validationError = validate()
+    if (validationError) {
+      setError(validationError)
       return
     }
+    if (!address || !vault || !selectedAsset || !parsedAmount) return
 
-    setSubmitError(null)
-    setSubmitPhase("simulating")
-
+    setPhase("simulating")
+    setProposalId(null)
+    setProposalExecuted(false)
+    setTxHash(null)
     try {
       const client = createTreasuryClient({
-        contractId: config.contractId,
+        contractId: vault.contract_id,
         publicKey: address,
         signTransaction,
       })
-
-      const tx = await client.withdraw({
+      const transaction = await client.propose_withdrawal({
+        proposer: address,
         token: selectedAsset.contractId,
         to: trimmedRecipient,
         amount: parsedAmount,
       })
-
-      if (tx.result && tx.result.isErr()) {
-        setSubmitError(formatTreasuryError(tx.result.unwrapErr()))
-        setSubmitPhase("idle")
-        return
+      if (transaction.result.isErr()) {
+        throw new Error(formatTreasuryError(transaction.result.unwrapErr()))
       }
 
-      setSubmitPhase("signing")
-      const sent = await tx.signAndSend()
-      setSubmitPhase("submitted")
-
+      setPhase("signing")
+      const sent = await transaction.signAndSend()
       if (sent.sendTransactionResponse?.hash) {
         setTxHash(sent.sendTransactionResponse.hash)
       }
-
-      if (sent.result && sent.result.isErr()) {
-        setSubmitError(formatTreasuryError(sent.result.unwrapErr()))
-        setSubmitPhase("idle")
-        return
+      setPhase("confirming")
+      if (sent.result.isErr()) {
+        throw new Error(formatTreasuryError(sent.result.unwrapErr()))
       }
 
-      setSubmitPhase("success")
-      setAmountInput("")
-      setRecipientInput("")
-      setBalanceTick((tick) => tick + 1)
+      const id = sent.result.unwrap()
+      setProposalId(id)
+      setProposalExecuted(threshold === 1)
+      setPhase("success")
+      setReviewOpen(false)
+      setAmount("")
     } catch (caught) {
-      setSubmitError(formatTreasuryError(caught))
-      setSubmitPhase("idle")
+      setError(formatTreasuryError(caught))
+      setPhase("idle")
     }
   }
 
-  const busy =
-    submitPhase === "simulating" ||
-    submitPhase === "signing" ||
-    submitPhase === "submitted"
+  const balanceLabel = balanceLoading
+    ? "Loading vault balance..."
+    : balanceError
+      ? balanceError
+      : vaultBalance !== null
+        ? `Available: ${formatTokenAmount(vaultBalance)} ${selectedAsset?.code}`
+        : "Vault balance unavailable."
 
-  const balanceLabel = !config.isConfigured
-    ? "Available balance: configure treasury contract ID"
-    : balanceLoading
-      ? "Loading treasury balance..."
-      : balanceError
-        ? balanceError
-        : treasuryBalance !== null
-          ? `Available balance: ${formatTokenAmount(treasuryBalance)} ${selectedAsset.code}`
-          : "Available balance: —"
+  if (vaultLoading) {
+    return (
+      <VaultTransferShell
+        title="Withdraw from Vault"
+        subtitle="Loading vault details..."
+      >
+        <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
+          <LoaderCircle className="size-4 animate-spin" /> Loading vault...
+        </div>
+      </VaultTransferShell>
+    )
+  }
+
+  if (vaultError || !vault) {
+    return (
+      <VaultTransferShell
+        title="Withdraw from Vault"
+        subtitle="Vault not available."
+      >
+        <div className="space-y-4">
+          <p role="alert" className="text-sm text-destructive">
+            {vaultError ?? "Vault not found."}
+          </p>
+          <Button variant="outline" render={<Link to="/vault" />}>
+            Back to vaults
+          </Button>
+        </div>
+      </VaultTransferShell>
+    )
+  }
 
   return (
     <VaultTransferShell
       title="Withdraw from Vault"
-      subtitle="Send assets from your Astral vault."
+      subtitle={`Send assets from ${vault.name}.`}
+      backTo={`/vaults/${vault.contract_id}`}
+      backLabel="Back to vault details"
     >
-      <form onSubmit={handleReviewSubmit} className="flex flex-col gap-5">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="withdraw-vault">Source Vault</Label>
-            <Select
-              value={selectedVaultId}
-              onValueChange={(value) => {
-                if (value !== null) setSelectedVaultId(value)
-              }}
-            >
-              <SelectTrigger id="withdraw-vault" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {VAULT_OPTIONS.map((vault) => (
-                  <SelectItem key={vault.id} value={vault.id}>
-                    {vault.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+      {phase === "success" ? (
+        <div className="space-y-5">
+          <div className="flex items-start gap-3 rounded-lg bg-success-container p-4 text-on-success-container">
+            <CheckCircle2 className="mt-0.5 size-5 shrink-0" />
+            <div>
+              <p className="font-semibold">
+                {proposalExecuted
+                  ? `Proposal #${proposalId} executed`
+                  : `Proposal #${proposalId} submitted`}
+              </p>
+              <p className="mt-1 text-sm">
+                {proposalExecuted
+                  ? "The proposal reached its approval threshold and the funds were sent."
+                  : `Your proposal includes your approval and needs ${Math.max((threshold ?? 1) - 1, 0)} more member approval${(threshold ?? 1) - 1 === 1 ? "" : "s"}.`}
+              </p>
+            </div>
           </div>
-
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="withdraw-allocation">Allocation</Label>
-            <Select
-              value={selectedAllocationId}
-              onValueChange={(value) => {
-                if (value !== null) setSelectedAllocationId(value)
-              }}
+          {txHash && (
+            <a
+              href={getExplorerTxUrl(txHash)}
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-center justify-between rounded-lg border p-3 text-sm hover:bg-muted"
             >
-              <SelectTrigger id="withdraw-allocation" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {ALLOCATION_OPTIONS.map((allocation) => (
-                  <SelectItem key={allocation.id} value={allocation.id}>
-                    {allocation.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="withdraw-asset">Asset</Label>
-          <Select
-            value={selectedAssetCode}
-            onValueChange={(value) => {
-              if (value === "USDC" || value === "XLM") {
-                setSelectedAssetCode(value)
-                setValidationError(null)
-              }
-            }}
+              <span className="font-mono">{formatAddress(txHash, 8, 8)}</span>
+              <span className="inline-flex items-center gap-1">
+                Explorer <ExternalLink className="size-3.5" />
+              </span>
+            </a>
+          )}
+          <Button
+            className="w-full"
+            render={<Link to={`/vaults/${vault.contract_id}`} />}
           >
-            <SelectTrigger id="withdraw-asset" className="w-full">
-              <AssetIcon code={selectedAsset.code} />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {config.assets.map((asset) => (
-                <SelectItem key={asset.code} value={asset.code}>
-                  {asset.code}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            Return to vault
+          </Button>
         </div>
+      ) : (
+        <>
+          <form onSubmit={review} className="space-y-4">
+            <div className="space-y-1.5">
+              <p className="text-sm leading-none font-medium">Source Vault</p>
+              <div className="flex h-9 items-center justify-between gap-3 rounded-lg border border-border bg-muted/70 px-3 text-xs">
+                <span className="truncate">{vault.name}</span>
+                <span className="shrink-0 font-mono text-muted-foreground">
+                  {formatAddress(vault.contract_id, 6, 5)}
+                </span>
+              </div>
+            </div>
 
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="withdraw-amount">Amount</Label>
-          <div className="relative">
-            <Input
-              id="withdraw-amount"
-              type="text"
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder="Enter amount"
-              value={amountInput}
-              aria-invalid={Boolean(validationError && !parsedAmount)}
-              onChange={(event) => {
-                setAmountInput(event.target.value)
-                setValidationError(null)
-              }}
-              className="pr-24 font-medium tabular-nums"
-            />
-            <div className="absolute inset-y-0 right-3 flex items-center gap-2">
-              {treasuryBalance !== null && treasuryBalance > 0n && (
-                <button
-                  type="button"
-                  onClick={handleMax}
-                  className="rounded px-1.5 py-0.5 text-[11px] font-semibold text-info transition-colors hover:bg-info-container focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-                >
-                  MAX
-                </button>
+            <div className="space-y-1.5">
+              <Label htmlFor="withdraw-asset">Asset</Label>
+              <Select
+                value={assetId}
+                onValueChange={(value) => value && setAssetId(value)}
+              >
+                <SelectTrigger id="withdraw-asset" className="w-full">
+                  {selectedAsset && <AssetIcon code={selectedAsset.code} />}
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {config.assets.map((asset: VaultAsset) => (
+                    <SelectItem key={asset.contractId} value={asset.contractId}>
+                      {asset.code} — {asset.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="withdraw-amount">Amount</Label>
+              <div className="relative">
+                <Input
+                  id="withdraw-amount"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder="0.00"
+                  value={amount}
+                  onChange={(event) => setAmount(event.target.value)}
+                  className="pr-16 tabular-nums"
+                  disabled={busy}
+                />
+                <span className="absolute inset-y-0 right-3 flex items-center text-xs font-semibold">
+                  {selectedAsset.code}
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground">{balanceLabel}</p>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="withdraw-recipient">Recipient address</Label>
+              <Input
+                id="withdraw-recipient"
+                value={recipient}
+                onChange={(event) => setRecipient(event.target.value)}
+                placeholder="G..."
+                autoComplete="off"
+                spellCheck={false}
+                className="font-mono text-xs"
+                aria-invalid={trimmedRecipient.length > 0 && !recipientValid}
+                disabled={busy}
+              />
+              {trimmedRecipient.length > 0 && !recipientValid && (
+                <p className="text-xs text-destructive">
+                  Enter a valid Stellar public key beginning with G.
+                </p>
               )}
-              <span className="text-xs font-bold text-foreground">
-                {selectedAsset.code}
+            </div>
+
+            {address && memberStatus === "not-member" && (
+              <div className="flex items-start gap-2 rounded-lg bg-warning-container px-3.5 py-3 text-xs text-on-warning-container">
+                <Info className="mt-0.5 size-4 shrink-0" />
+                <span>
+                  Connected wallet is not an on-chain member of this vault.
+                </span>
+              </div>
+            )}
+            {address && memberStatus === "loading" && (
+              <p className="text-xs text-muted-foreground">
+                Verifying wallet membership on-chain...
+              </p>
+            )}
+            {address && memberStatus === "error" && (
+              <p role="alert" className="text-xs text-destructive">
+                Membership verification failed
+                {activeMemberResult?.error
+                  ? `: ${activeMemberResult.error}`
+                  : ". Refresh the page and try again."}
+              </p>
+            )}
+            <div className="flex items-start gap-2 rounded-lg bg-info-container px-3 py-2.5 text-xs leading-relaxed text-on-info-container">
+              <Info className="mt-0.5 size-3.5 shrink-0" />
+              <span>
+                {threshold === null
+                  ? "Checking the vault approval threshold..."
+                  : `Requires ${threshold}-of-${vault.members.length} member approval. Your proposal counts as the first approval.`}
               </span>
             </div>
-          </div>
-          <p className="text-xs text-muted-foreground tabular-nums">
-            {balanceLabel}
-          </p>
-        </div>
 
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="recipient-address">Recipient Wallet Address</Label>
-          <Input
-            id="recipient-address"
-            type="text"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="Enter Stellar wallet address (G...)"
-            value={recipientInput}
-            aria-invalid={trimmedRecipient.length > 0 && !recipientValid}
-            onChange={(event) => {
-              setRecipientInput(event.target.value)
-              setValidationError(null)
-            }}
-            className="font-mono text-[13px]"
-          />
-          {trimmedRecipient.length > 0 && !recipientValid && (
-            <p className="text-xs text-destructive">
-              Enter a valid Stellar public key starting with G.
-            </p>
-          )}
-        </div>
-
-        {!config.isConfigured ? (
-          <div
-            role="alert"
-            className="flex items-start gap-2.5 rounded-lg bg-warning-container px-3.5 py-2.5 text-xs leading-relaxed text-on-warning-container"
-          >
-            <AlertCircle className="mt-0.5 size-4 shrink-0" />
-            <span>
-              {config.hasInvalidContractId
-                ? "VITE_TREASURY_CONTRACT_ID is invalid. Provide a valid Soroban contract address (C...)."
-                : "Treasury contract ID is not configured yet. Add VITE_TREASURY_CONTRACT_ID to frontend/.env.local to submit live withdrawals."}
-            </span>
-          </div>
-        ) : isOwnerMismatch && treasuryOwner ? (
-          <div
-            role="alert"
-            className="flex items-start gap-2.5 rounded-lg bg-warning-container px-3.5 py-2.5 text-xs leading-relaxed text-on-warning-container"
-          >
-            <AlertCircle className="mt-0.5 size-4 shrink-0" />
-            <span>
-              Connected wallet is not the treasury owner. Switch to{" "}
-              <span className="font-mono font-semibold">
-                {formatAddress(treasuryOwner, 5, 5)}
-              </span>{" "}
-              to authorize withdrawals.
-            </span>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2.5 rounded-lg bg-info-container px-3.5 py-2.5 text-xs font-medium text-on-info-container">
-            <Info className="size-4 shrink-0" />
-            <span>
-              Requires treasury owner signature
-              {treasuryOwner
-                ? ` (${formatAddress(treasuryOwner, 4, 4)})`
-                : ""}{" "}
-              to authorize withdrawal.
-            </span>
-          </div>
-        )}
-
-        {validationError && (
-          <p
-            role="alert"
-            className="flex items-start gap-2 rounded-lg bg-error-container px-3 py-2 text-xs font-medium text-on-error-container"
-          >
-            <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
-            <span>{validationError}</span>
-          </p>
-        )}
-
-        <Separator />
-
-        <div className="flex flex-col gap-2.5">
-          <h2 className="text-sm font-bold text-foreground">
-            Transaction Summary
-          </h2>
-          <div className="flex flex-col gap-2">
-            <SummaryRow label="Asset" value={selectedAsset.code} />
-            <SummaryRow
-              label="Amount"
-              value={
-                formattedSummaryAmount
-                  ? `${formattedSummaryAmount} ${selectedAsset.code}`
-                  : "—"
-              }
-            />
-            <SummaryRow
-              label="Recipient"
-              value={
-                recipientValid
-                  ? formatAddress(trimmedRecipient, 6, 5)
-                  : "—"
-              }
-              mono={recipientValid}
-            />
-          </div>
-        </div>
-
-        {!address ? (
-          <Button
-            type="button"
-            size="lg"
-            onClick={() => void authModal().catch(() => {})}
-            className="h-11 w-full rounded-lg text-sm font-semibold"
-          >
-            <Wallet className="size-4" />
-            Connect Wallet to Withdraw
-          </Button>
-        ) : (
-          <Button
-            type="submit"
-            size="lg"
-            disabled={!config.isConfigured || isOwnerMismatch}
-            className="h-11 w-full rounded-lg text-sm font-semibold"
-          >
-            Review Withdrawal
-          </Button>
-        )}
-      </form>
-
-      <Dialog
-        open={reviewOpen}
-        onOpenChange={(open) => {
-          if (!busy) setReviewOpen(open)
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {submitPhase === "success"
-                ? "Withdrawal Confirmed"
-                : "Review Withdrawal"}
-            </DialogTitle>
-            <DialogDescription>
-              {submitPhase === "success"
-                ? "Your withdrawal has been executed on the Astral treasury contract."
-                : "Confirm the details below before signing with the treasury owner wallet."}
-            </DialogDescription>
-          </DialogHeader>
-
-          {submitPhase === "success" ? (
-            <div className="flex flex-col gap-4 py-1">
-              <div className="flex items-start gap-2.5 rounded-lg bg-success-container px-3.5 py-3 text-sm text-on-success-container">
-                <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
-                <div>
-                  <p className="font-semibold">Transaction confirmed</p>
-                  <p className="mt-0.5 text-xs">
-                    Funds were sent from the treasury contract to the recipient.
-                  </p>
-                </div>
-              </div>
-              {txHash && (
-                <div className="flex items-center justify-between rounded-lg border border-border bg-muted/50 px-3 py-2 text-xs">
-                  <span className="font-mono text-muted-foreground">
-                    {formatAddress(txHash, 8, 8)}
-                  </span>
-                  <a
-                    href={getExplorerTxUrl(txHash)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-medium text-info hover:underline"
-                  >
-                    Explorer
-                    <ExternalLink className="size-3" />
-                  </a>
-                </div>
-              )}
-              <DialogFooter>
-                <Button
-                  type="button"
-                  onClick={() => {
-                    setReviewOpen(false)
-                    setSubmitPhase("idle")
-                    setTxHash(null)
-                  }}
-                >
-                  Done
-                </Button>
-              </DialogFooter>
-            </div>
-          ) : (
-            <div className="flex flex-col gap-4">
-              <div className="flex flex-col gap-2.5 rounded-xl border border-border bg-muted/40 p-4">
-                <SummaryRow label="Source Vault" value={selectedVault.label} />
-                <SummaryRow
-                  label="Allocation"
-                  value={selectedAllocation.label}
-                />
-                <SummaryRow label="Asset" value={selectedAsset.code} />
+            <div className="space-y-2 border-t border-border pt-3">
+              <h2 className="text-xs font-semibold">Transaction Summary</h2>
+              <div className="space-y-1.5">
+                <SummaryRow label="Asset" value={selectedAsset?.code ?? "—"} />
                 <SummaryRow
                   label="Amount"
                   value={
-                    formattedSummaryAmount
-                      ? `${formattedSummaryAmount} ${selectedAsset.code}`
+                    parsedAmount && selectedAsset
+                      ? `${formatTokenAmount(parsedAmount, selectedAsset.decimals)} ${selectedAsset.code}`
                       : "—"
                   }
-                />
-                <Separator className="my-0.5" />
-                <SummaryRow
-                  label="Treasury Contract"
-                  value={
-                    config.contractId
-                      ? formatAddress(config.contractId, 6, 5)
-                      : "—"
-                  }
-                  mono
                 />
                 <SummaryRow
                   label="Recipient"
                   value={
-                    recipientValid
-                      ? formatAddress(trimmedRecipient, 6, 5)
-                      : "—"
+                    recipientValid ? formatAddress(trimmedRecipient, 6, 5) : "—"
                   }
-                  mono
+                  mono={recipientValid}
                 />
               </div>
+            </div>
 
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                Note: Withdrawals are authorized by the single stored treasury
-                owner on the current contract. Ensure the recipient account has
-                a trustline for non-native assets like USDC.
-              </p>
+            {error && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-lg bg-error-container px-3 py-2 text-xs text-on-error-container"
+              >
+                <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
 
-              {submitError && (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2 rounded-lg bg-error-container px-3 py-2 text-xs font-medium text-on-error-container"
-                >
-                  <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
-                  <span>{submitError}</span>
-                </div>
+            {!address ? (
+              <Button
+                type="button"
+                className="w-full"
+                onClick={() => void authModal().catch(() => {})}
+              >
+                <Wallet className="mr-2 size-4" />
+                Connect member wallet
+              </Button>
+            ) : (
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={memberStatus !== "member" || !parsedAmount}
+              >
+                Review Withdrawal
+              </Button>
+            )}
+          </form>
+          <Dialog
+            open={reviewOpen}
+            onOpenChange={(open) => {
+              if (!busy) setReviewOpen(open)
+            }}
+          >
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Review Withdrawal</DialogTitle>
+                <DialogDescription>
+                  Check the recipient and approval threshold before proposing
+                  this withdrawal.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-2 rounded-lg border border-border bg-muted/40 p-3">
+                <SummaryRow label="Source Vault" value={vault.name} />
+                <SummaryRow label="Asset" value={selectedAsset?.code ?? "—"} />
+                <SummaryRow
+                  label="Amount"
+                  value={
+                    parsedAmount && selectedAsset
+                      ? `${formatTokenAmount(parsedAmount, selectedAsset.decimals)} ${selectedAsset.code}`
+                      : "—"
+                  }
+                />
+                <SummaryRow
+                  label="Recipient"
+                  value={
+                    recipientValid ? formatAddress(trimmedRecipient, 6, 5) : "—"
+                  }
+                  mono={recipientValid}
+                />
+                <SummaryRow
+                  label="Approval threshold"
+                  value={`${threshold ?? "—"} of ${vault.members.length}`}
+                />
+              </div>
+              {error && (
+                <p role="alert" className="text-xs text-destructive">
+                  {error}
+                </p>
               )}
-
               <DialogFooter>
                 <Button
                   type="button"
@@ -657,22 +575,22 @@ export function VaultWithdrawPage() {
                 <Button
                   type="button"
                   disabled={busy}
-                  onClick={() => void handleConfirmWithdrawal()}
+                  onClick={() => void submit()}
                 >
-                  {busy && <Loader2 className="size-4 animate-spin" />}
-                  {submitPhase === "simulating"
-                    ? "Simulating…"
-                    : submitPhase === "signing"
-                      ? "Waiting for wallet…"
-                      : submitPhase === "submitted"
-                        ? "Confirming…"
-                        : "Confirm & Sign"}
+                  {busy && <LoaderCircle className="size-4 animate-spin" />}
+                  {phase === "simulating"
+                    ? "Simulating..."
+                    : phase === "signing"
+                      ? "Waiting for wallet..."
+                      : phase === "confirming"
+                        ? "Submitting proposal..."
+                        : "Confirm Withdrawal"}
                 </Button>
               </DialogFooter>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+            </DialogContent>
+          </Dialog>
+        </>
+      )}
     </VaultTransferShell>
   )
 }

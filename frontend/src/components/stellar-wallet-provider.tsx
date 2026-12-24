@@ -4,9 +4,13 @@ import { KitProvider } from "@stellar-wallets-kit/react"
 import { defaultModules } from "@stellar-wallets-kit/kit/modules/utils"
 import { useEffect, type ReactNode } from "react"
 
+import { getTreasuryConfig } from "@/lib/treasury"
+
+const { network } = getTreasuryConfig()
+
 const walletConfig: KitConfig = {
   modules: defaultModules(),
-  network: Networks.TESTNET,
+  network: network === "mainnet" ? Networks.PUBLIC : Networks.TESTNET,
   storageNamespace: "astral:wallet:",
 }
 

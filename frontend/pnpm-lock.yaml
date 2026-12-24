@@ -11,6 +11,9 @@ importers:
       '@astral/treasury-contract':
         specifier: workspace:*
         version: link:packages/treasury
+      '@astral/treasury-factory':
+        specifier: workspace:*
+        version: link:packages/treasury-factory
       '@base-ui/react':
         specifier: ^1.10.0
         version: 1.10.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -131,6 +134,19 @@ importers:
         version: 8.4.4(@types/node@24.19.5)(jiti@2.7.0)
 
   packages/treasury:
+    dependencies:
+      '@stellar/stellar-sdk':
+        specifier: ^17.5.0
+        version: 17.5.0(debug@4.4.3)
+      buffer:
+        specifier: 6.0.3
+        version: 6.0.3
+    devDependencies:
+      typescript:
+        specifier: ^5.6.3
+        version: 5.9.3
+
+  packages/treasury-factory:
     dependencies:
       '@stellar/stellar-sdk':
         specifier: ^17.5.0

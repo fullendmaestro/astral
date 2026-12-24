@@ -22,9 +22,14 @@ export function VaultTransferShell({
   className,
 }: VaultTransferShellProps) {
   return (
-    <section className={cn("mx-auto flex w-full max-w-[500px] flex-col py-4 sm:py-8", className)}>
-      <div className="rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-xs sm:p-7">
-        <div className="mb-6 flex items-start gap-3">
+    <section
+      className={cn(
+        "mx-auto flex w-full max-w-[500px] flex-col py-4 sm:py-8",
+        className
+      )}
+    >
+      <div className="rounded-xl border border-border bg-card p-5 text-card-foreground shadow-xs sm:p-6">
+        <div className="mb-5 flex items-start gap-3">
           <Link
             to={backTo}
             aria-label={backLabel}
@@ -33,7 +38,7 @@ export function VaultTransferShell({
             <ArrowLeft className="size-4" />
           </Link>
           <div className="min-w-0">
-            <h1 className="font-heading text-2xl leading-tight font-bold tracking-[-0.02em] text-foreground">
+            <h1 className="font-heading text-2xl leading-tight font-semibold tracking-[-0.02em] text-foreground">
               {title}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
@@ -55,7 +60,7 @@ export function SummaryRow({
   mono?: boolean
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 text-sm">
+    <div className="flex items-center justify-between gap-4 text-xs">
       <span className="text-muted-foreground">{label}</span>
       <span
         className={cn(

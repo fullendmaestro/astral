@@ -1,9 +1,25 @@
-import { useEffect, useMemo, useState } from "react"
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react"
 import { Link } from "react-router-dom"
-import { ArrowDownLeft, ArrowUpRight, Copy, Check } from "lucide-react"
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  ExternalLink,
+  LoaderCircle,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  Wallet,
+} from "lucide-react"
 
-import { AssetIcon } from "@/components/asset-icon"
-import { buttonVariants } from "@/components/ui/button"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
@@ -11,205 +27,328 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { WalletConnection } from "@/components/wallet-connection"
 import {
   fetchTreasuryBalance,
-  fetchTreasuryOwner,
-  formatAddress,
-  formatTokenAmount,
+  fetchTreasuryProposals,
   getTreasuryConfig,
+  formatTokenAmount,
+  type VaultAsset,
 } from "@/lib/treasury"
-import { cn } from "cn"
+import { fetchVaultRegistry, type VaultRecord } from "@/lib/vault-api"
+
+type VaultSnapshot = {
+  balance: bigint
+  pendingProposals: number
+}
+
+function shortAddress(address: string) {
+  return `${address.slice(0, 6)}...${address.slice(-4)}`
+}
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  }).format(new Date(value))
+}
 
 export function VaultPage() {
+  const [vaults, setVaults] = useState<VaultRecord[]>([])
+  const [snapshots, setSnapshots] = useState<Record<string, VaultSnapshot>>({})
+  const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const config = useMemo(() => getTreasuryConfig(), [])
-  const [treasuryState, setTreasuryState] = useState<{
-    contractId: string
-    owner: string | null
-    balances: Record<string, bigint>
-    error: string | null
-  }>({ contractId: "", owner: null, balances: {}, error: null })
-  const [copied, setCopied] = useState(false)
+  const stablecoin = config.assets.find((asset) => asset.code === "USDC")
 
-  const loadedForContract =
-    Boolean(config.contractId) && treasuryState.contractId === config.contractId
-  const loading = Boolean(config.contractId) && !loadedForContract
-  const owner = loadedForContract ? treasuryState.owner : null
-  const balances = loadedForContract ? treasuryState.balances : {}
-  const error = loadedForContract ? treasuryState.error : null
+  const loadVaults = useCallback(async () => {
+    try {
+      const records = await fetchVaultRegistry()
+      setError(null)
+      setVaults(records)
+      const nextSnapshots = await Promise.all(
+        records.map(async (vault) => {
+          const [balance, proposals] = await Promise.all([
+            stablecoin
+              ? fetchTreasuryBalance(vault.contract_id, stablecoin.contractId)
+              : Promise.resolve(0n),
+            fetchTreasuryProposals(vault.contract_id),
+          ])
+          return [
+            vault.contract_id,
+            {
+              balance,
+              pendingProposals: proposals.filter(
+                (proposal) => !proposal.executed
+              ).length,
+            },
+          ] as const
+        })
+      )
+      setSnapshots(Object.fromEntries(nextSnapshots))
+    } catch (loadError) {
+      setError(
+        loadError instanceof Error
+          ? loadError.message
+          : "Unable to load vaults."
+      )
+    } finally {
+      setLoading(false)
+      setRefreshing(false)
+    }
+  }, [stablecoin])
 
   useEffect(() => {
-    if (!config.contractId) return
+    const timeoutId = window.setTimeout(() => void loadVaults(), 0)
+    return () => window.clearTimeout(timeoutId)
+  }, [loadVaults])
 
-    let cancelled = false
-    const activeContractId = config.contractId
-
-    Promise.all([
-      fetchTreasuryOwner(activeContractId),
-      ...config.assets.map((asset) =>
-        fetchTreasuryBalance(activeContractId, asset.contractId).then(
-          (balance) => [asset.code, balance] as const
-        )
-      ),
-    ])
-      .then(([loadedOwner, ...assetBalances]) => {
-        if (cancelled) return
-        setTreasuryState({
-          contractId: activeContractId,
-          owner: loadedOwner,
-          balances: Object.fromEntries(assetBalances),
-          error: null,
-        })
-      })
-      .catch((caught) => {
-        if (cancelled) return
-        setTreasuryState({
-          contractId: activeContractId,
-          owner: null,
-          balances: {},
-          error:
-            caught instanceof Error
-              ? caught.message
-              : "Could not load treasury contract state.",
-        })
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [config.contractId, config.assets])
-
-  const handleCopyContract = async () => {
-    if (!config.contractId) return
-    try {
-      await navigator.clipboard.writeText(config.contractId)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1800)
-    } catch {
-      // Clipboard unavailable.
-    }
+  function refreshVaults() {
+    setRefreshing(true)
+    void loadVaults()
   }
 
+  const pendingCount = Object.values(snapshots).reduce(
+    (total, snapshot) => total + snapshot.pendingProposals,
+    0
+  )
+  const stablecoinTotal = Object.values(snapshots).reduce(
+    (total, snapshot) => total + snapshot.balance,
+    0n
+  )
+
   return (
-    <section className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+    <section className="flex w-full flex-col gap-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="font-heading text-2xl font-bold tracking-[-0.02em] text-foreground">
-            Vault
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Manage balances, deposits, and withdrawals for your Astral treasury.
+          <div className="mb-2 flex items-center gap-2">
+            <Badge variant="secondary" className="rounded-full">
+              {config.network === "testnet"
+                ? "Stellar Testnet"
+                : "Stellar Mainnet"}
+            </Badge>
+            <span className="text-xs text-muted-foreground">
+              Member-governed treasury
+            </span>
+          </div>
+          <h1 className="text-2xl font-semibold tracking-tight">Your vaults</h1>
+          <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
+            Manage shared treasury assets, members, and threshold-approved
+            withdrawals from one place.
           </p>
         </div>
-
-        <div className="flex items-center gap-2">
-          <Link
-            to="/vault/deposit"
-            className={cn(buttonVariants({ variant: "default", size: "lg" }))}
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={refreshVaults}
+            disabled={loading || refreshing}
           >
-            <ArrowDownLeft className="size-4" />
-            Deposit
-          </Link>
-          <Link
-            to="/vault/withdraw"
-            className={cn(buttonVariants({ variant: "outline", size: "lg" }))}
-          >
-            <ArrowUpRight className="size-4" />
-            Withdraw
-          </Link>
-        </div>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        {config.assets.map((asset) => {
-          const raw = balances[asset.code]
-          return (
-            <Card key={asset.code} className="gap-1">
-              <CardHeader>
-                <CardDescription className="flex items-center gap-2 text-xs font-medium">
-                  <AssetIcon code={asset.code} className="size-4 text-[9px]" />
-                  <span>{asset.code} Treasury Balance</span>
-                </CardDescription>
-                <CardTitle className="text-2xl font-semibold tabular-nums">
-                  {!config.isConfigured
-                    ? "—"
-                    : loading
-                      ? "Loading…"
-                      : raw !== undefined
-                        ? `${formatTokenAmount(raw)} ${asset.code}`
-                        : "—"}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-xs text-muted-foreground">{asset.name}</p>
-              </CardContent>
-            </Card>
-          )
-        })}
-
-        <Card className="gap-1">
-          <CardHeader>
-            <CardDescription className="text-xs font-medium">
-              Treasury Owner
-            </CardDescription>
-            <CardTitle className="font-mono text-lg font-semibold">
-              {!config.isConfigured
-                ? "Unconfigured"
-                : loading
-                  ? "Loading…"
-                  : owner
-                    ? formatAddress(owner, 5, 5)
-                    : "—"}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-xs text-muted-foreground">
-              {config.isConfigured
-                ? "Authorized withdrawal signer"
-                : "Set VITE_TREASURY_CONTRACT_ID"}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="flex flex-col items-center gap-4 rounded-xl border border-border bg-card p-6 text-center">
-        <div>
-          <h2 className="text-lg font-semibold">Astral Treasury Contract</h2>
-          <p className="mt-1 text-sm text-muted-foreground" aria-live="polite">
-            {config.isConfigured ? (
-              <span className="inline-flex items-center gap-2">
-                <span className="font-mono text-xs text-foreground">
-                  {formatAddress(config.contractId, 8, 8)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyContract()}
-                  aria-label={
-                    copied ? "Contract ID copied" : "Copy contract ID"
-                  }
-                  className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                  {copied ? (
-                    <Check className="size-3.5 text-success" />
-                  ) : (
-                    <Copy className="size-3.5" />
-                  )}
-                </button>
-              </span>
+            {refreshing ? (
+              <LoaderCircle className="mr-2 size-4 animate-spin" />
             ) : (
-              "Configure VITE_TREASURY_CONTRACT_ID in frontend/.env.local to connect to your deployed contract."
+              <RefreshCw className="mr-2 size-4" />
             )}
-          </p>
-          {error && (
-            <p className="mt-2 text-sm text-destructive" role="alert">
-              Could not load treasury state: {error}
-            </p>
-          )}
+            Refresh
+          </Button>
+          <Button size="sm" render={<Link to="/vaults/new" />}>
+            <Plus className="mr-2 size-4" />
+            Create vault
+          </Button>
         </div>
-        <WalletConnection />
       </div>
+
+      {error && (
+        <Alert variant="destructive">
+          <AlertTitle>Could not load vault data</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <SummaryCard
+          label="Registered vaults"
+          value={loading ? "—" : vaults.length.toString()}
+          description="On the selected Stellar network"
+          icon={<Wallet className="size-4" />}
+        />
+        <SummaryCard
+          label="USDC held"
+          value={
+            loading
+              ? "—"
+              : stablecoin
+                ? `${formatTokenAmount(stablecoinTotal, stablecoin.decimals)} USDC`
+                : "Not configured"
+          }
+          description="Live on-chain balance"
+          icon={<ShieldCheck className="size-4" />}
+        />
+        <SummaryCard
+          label="Pending approvals"
+          value={loading ? "—" : pendingCount.toString()}
+          description="Withdrawals awaiting threshold"
+          icon={<ArrowUpRight className="size-4" />}
+        />
+        <SummaryCard
+          label="Network"
+          value={config.network === "testnet" ? "Testnet" : "Mainnet"}
+          description="Configured for this app"
+          icon={<ExternalLink className="size-4" />}
+        />
+      </section>
+
+      <Card>
+        <CardHeader className="flex flex-row items-start justify-between gap-4">
+          <div>
+            <CardTitle>Vault registry</CardTitle>
+            <CardDescription className="mt-1">
+              Vault contracts created with the Astral factory.
+            </CardDescription>
+          </div>
+          <Badge variant="outline" className="shrink-0">
+            {vaults.length} {vaults.length === 1 ? "vault" : "vaults"}
+          </Badge>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <div className="flex min-h-40 items-center justify-center gap-2 text-sm text-muted-foreground">
+              <LoaderCircle className="size-4 animate-spin" />
+              Loading registered vaults...
+            </div>
+          ) : vaults.length === 0 ? (
+            <div className="flex min-h-52 flex-col items-center justify-center rounded-lg border border-dashed px-5 text-center">
+              <div className="mb-4 flex size-11 items-center justify-center rounded-full bg-muted">
+                <Wallet className="size-5 text-muted-foreground" />
+              </div>
+              <h2 className="font-medium">No vaults registered yet</h2>
+              <p className="mt-1 max-w-md text-sm text-muted-foreground">
+                Create a vault to establish its member group and approval
+                threshold on-chain.
+              </p>
+              <Button className="mt-5" render={<Link to="/vaults/new" />}>
+                <Plus className="mr-2 size-4" />
+                Create your first vault
+              </Button>
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-border">
+              <table className="w-full min-w-[760px] text-left text-sm">
+                <thead className="bg-muted/50">
+                  <tr className="border-b text-xs tracking-wide text-muted-foreground uppercase">
+                    <th className="px-3 py-2.5 font-medium">Vault</th>
+                    <th className="px-3 py-2.5 font-medium">Members</th>
+                    <th className="px-3 py-2.5 font-medium">Threshold</th>
+                    <th className="px-3 py-2.5 font-medium">USDC balance</th>
+                    <th className="px-3 py-2.5 font-medium">Pending</th>
+                    <th className="px-3 py-2.5 font-medium">Created</th>
+                    <th className="px-3 py-2.5" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {vaults.map((vault) => (
+                    <VaultRow
+                      key={vault.contract_id}
+                      vault={vault}
+                      snapshot={snapshots[vault.contract_id]}
+                      stablecoin={stablecoin}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </section>
   )
 }
 
-export default VaultPage
+function SummaryCard({
+  label,
+  value,
+  description,
+  icon,
+}: {
+  label: string
+  value: string
+  description: string
+  icon: ReactNode
+}) {
+  return (
+    <Card size="sm">
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+        <CardDescription className="text-[11px] font-medium uppercase tracking-wide">
+          {label}
+        </CardDescription>
+        <span className="text-muted-foreground">{icon}</span>
+      </CardHeader>
+      <CardContent>
+        <div className="text-xl font-semibold tracking-tight tabular-nums">
+          {value}
+        </div>
+        <p className="mt-1 text-xs text-muted-foreground">{description}</p>
+      </CardContent>
+    </Card>
+  )
+}
+
+function VaultRow({
+  vault,
+  snapshot,
+  stablecoin,
+}: {
+  vault: VaultRecord
+  snapshot?: VaultSnapshot
+  stablecoin?: VaultAsset
+}) {
+  return (
+    <tr className="border-b transition-colors last:border-0 hover:bg-muted/30">
+      <td className="px-3 py-3">
+        <Link
+          to={`/vaults/${vault.contract_id}`}
+          className="font-medium hover:underline"
+        >
+          {vault.name}
+        </Link>
+        <div className="mt-1 font-mono text-xs text-muted-foreground">
+          {shortAddress(vault.contract_id)}
+        </div>
+      </td>
+      <td className="px-3 py-3">{vault.members.length}</td>
+      <td className="px-3 py-3">
+        <Badge variant="secondary">
+          {vault.threshold} of {vault.members.length}
+        </Badge>
+      </td>
+      <td className="px-3 py-3 font-medium tabular-nums">
+        {snapshot && stablecoin
+          ? `${formatTokenAmount(snapshot.balance, stablecoin.decimals)} USDC`
+          : "—"}
+      </td>
+      <td className="px-3 py-3">
+        {snapshot?.pendingProposals ? (
+          <Badge className="border-transparent bg-warning-container text-on-warning-container">
+            {snapshot.pendingProposals} pending
+          </Badge>
+        ) : (
+          <span className="text-muted-foreground">None</span>
+        )}
+      </td>
+      <td className="px-3 py-3 text-muted-foreground">
+        {formatDate(vault.created_at)}
+      </td>
+      <td className="px-3 py-3 text-right">
+        <Button
+          size="sm"
+          variant="outline"
+          render={<Link to={`/vaults/${vault.contract_id}`} />}
+        >
+          Open
+          <ArrowDownLeft className="ml-2 size-3.5" />
+        </Button>
+      </td>
+    </tr>
+  )
+}
