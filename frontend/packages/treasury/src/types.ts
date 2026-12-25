@@ -25,7 +25,8 @@ export const TreasuryError = {
   7 : { message: "ProposalNotFound" },
   8 : { message: "AlreadyApproved" },
   9 : { message: "AlreadyExecuted" },
-  10 : { message: "NotAllApproved" }
+  10 : { message: "NotAllApproved" },
+  11 : { message: "ExceedsPolicyLimit" }
 }
 export type TreasuryError = (typeof TreasuryError)[keyof typeof TreasuryError]
 

@@ -9,6 +9,7 @@ import xlmAvatar from "@/assets/tokens/stellar.svg"
 import eurcAvatar from "@/assets/tokens/eurc.svg"
 
 export const STELLAR_DECIMALS = 7
+export const MAX_WITHDRAWAL_AMOUNT = (1n << 127n) - 1n
 
 export interface VaultAsset {
   code: "USDC" | "XLM" | "EURC"
@@ -238,6 +239,59 @@ export async function fetchTreasuryBalance(
   return BigInt(tx.result)
 }
 
+export function isUnlimitedWithdrawalCap(amount: bigint): boolean {
+  return amount >= MAX_WITHDRAWAL_AMOUNT
+}
+
+export function formatWithdrawalCap(
+  amount: bigint,
+  decimals = STELLAR_DECIMALS
+): string {
+  if (isUnlimitedWithdrawalCap(amount)) return "Unrestricted"
+  return formatTokenAmount(amount, decimals)
+}
+
+export function formatRawTokenInput(
+  rawAmount: string,
+  decimals = STELLAR_DECIMALS
+): string {
+  if (!/^\d+$/.test(rawAmount)) return ""
+  const value = BigInt(rawAmount)
+  const divisor = 10n ** BigInt(decimals)
+  const whole = value / divisor
+  const fraction = (value % divisor).toString().padStart(decimals, "0")
+  const trimmed = fraction.replace(/0+$/, "")
+  return trimmed.length > 0 ? `${whole}.${trimmed}` : whole.toString()
+}
+
+export function formatIntervalSeconds(seconds: number): string {
+  if (seconds % 2_592_000 === 0) {
+    const months = seconds / 2_592_000
+    return months === 1 ? "Every 30 days" : `Every ${months * 30} days`
+  }
+  if (seconds % 604_800 === 0) {
+    const weeks = seconds / 604_800
+    return weeks === 1 ? "Every week" : `Every ${weeks} weeks`
+  }
+  if (seconds % 86_400 === 0) {
+    const days = seconds / 86_400
+    return days === 1 ? "Every day" : `Every ${days} days`
+  }
+  if (seconds % 3_600 === 0) {
+    const hours = seconds / 3_600
+    return hours === 1 ? "Every hour" : `Every ${hours} hours`
+  }
+  return `Every ${seconds.toLocaleString("en-US")}s`
+}
+
+export async function fetchMaxWithdrawalAmount(
+  treasuryContractId: string
+): Promise<bigint> {
+  const client = createTreasuryClient({ contractId: treasuryContractId })
+  const tx = await client.get_max_withdrawal_amount()
+  return BigInt(tx.result)
+}
+
 export async function fetchTreasuryProposals(
   treasuryContractId: string
 ): Promise<WithdrawalProposal[]> {
@@ -268,6 +322,7 @@ export function getTreasuryErrorMessage(code: number): string {
     8: "You have already approved this withdrawal.",
     9: "This withdrawal has already executed.",
     10: "The approval threshold has not been met yet.",
+    11: "Amount exceeds the vault's maximum withdrawal policy.",
   }
   return (
     messages[code] ?? entry?.message ?? `Treasury contract error (#${code}).`

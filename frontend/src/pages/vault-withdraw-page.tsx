@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react"
-import { Link, useParams } from "react-router-dom"
+import { Link, useParams, useSearchParams } from "react-router-dom"
 import {
   useAddress,
   useKitActions,
@@ -39,12 +39,14 @@ import {
 } from "@/components/vault-transfer-shell"
 import {
   createTreasuryClient,
+  fetchMaxWithdrawalAmount,
   fetchTreasuryBalance,
   formatAddress,
   formatTokenAmount,
   formatTreasuryError,
   getExplorerTxUrl,
   getTreasuryConfig,
+  isUnlimitedWithdrawalCap,
   isValidStellarAccount,
   parseTokenAmount,
   type VaultAsset,
@@ -55,10 +57,32 @@ type Phase = "idle" | "simulating" | "signing" | "confirming" | "success"
 
 export function VaultWithdrawPage() {
   const { contractId = "" } = useParams()
+  const [searchParams] = useSearchParams()
   const address = useAddress()
   const { signTransaction } = useKitActions()
   const { authModal } = useKitModals()
   const config = useMemo(() => getTreasuryConfig(), [])
+
+  const initialAssetId = useMemo(() => {
+    const paramToken = searchParams.get("token")
+    if (
+      paramToken &&
+      config.assets.some((asset) => asset.contractId === paramToken)
+    ) {
+      return paramToken
+    }
+    return config.assets[0]?.contractId ?? ""
+  }, [config.assets, searchParams])
+
+  const initialAmount = useMemo(() => {
+    const paramAmount = searchParams.get("amount") ?? ""
+    return /^\d+(\.\d+)?$/.test(paramAmount) ? paramAmount : ""
+  }, [searchParams])
+
+  const initialRecipient = useMemo(() => {
+    const paramRecipient = searchParams.get("recipient")?.trim() ?? ""
+    return isValidStellarAccount(paramRecipient) ? paramRecipient : ""
+  }, [searchParams])
 
   const [vaultResult, setVaultResult] = useState<{
     contractId: string
@@ -71,9 +95,14 @@ export function VaultWithdrawPage() {
     threshold: number | null
     error?: string
   } | null>(null)
-  const [assetId, setAssetId] = useState(config.assets[0]?.contractId ?? "")
-  const [amount, setAmount] = useState("")
-  const [recipient, setRecipient] = useState("")
+  const [policyResult, setPolicyResult] = useState<{
+    contractId: string
+    maxWithdrawalAmount: bigint | null
+    unavailable: boolean
+  } | null>(null)
+  const [assetId, setAssetId] = useState(initialAssetId)
+  const [amount, setAmount] = useState(initialAmount)
+  const [recipient, setRecipient] = useState(initialRecipient)
   const [balanceResult, setBalanceResult] = useState<{
     key: string
     value: bigint | null
@@ -115,6 +144,12 @@ export function VaultWithdrawPage() {
   const vaultBalance = activeBalanceResult?.value ?? null
   const balanceError = activeBalanceResult?.error ?? null
   const balanceLoading = Boolean(balanceKey) && activeBalanceResult === null
+  const activePolicyResult =
+    policyResult?.contractId === contractId ? policyResult : null
+  const maxWithdrawalAmount = activePolicyResult?.maxWithdrawalAmount ?? null
+  const hasEnforcedCap =
+    maxWithdrawalAmount !== null &&
+    !isUnlimitedWithdrawalCap(maxWithdrawalAmount)
   const busy = phase !== "idle" && phase !== "success"
 
   useEffect(() => {
@@ -139,6 +174,33 @@ export function VaultWithdrawPage() {
       })
     return () => controller.abort()
   }, [contractId])
+
+  useEffect(() => {
+    if (!vault) return
+    let cancelled = false
+    fetchMaxWithdrawalAmount(vault.contract_id)
+      .then((value) => {
+        if (!cancelled) {
+          setPolicyResult({
+            contractId: vault.contract_id,
+            maxWithdrawalAmount: value,
+            unavailable: false,
+          })
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPolicyResult({
+            contractId: vault.contract_id,
+            maxWithdrawalAmount: null,
+            unavailable: true,
+          })
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [vault])
 
   useEffect(() => {
     if (!address || !vault || !memberKey) return
@@ -213,6 +275,9 @@ export function VaultWithdrawPage() {
     if (!selectedAsset) return "No supported asset is configured."
     if (!parsedAmount)
       return "Enter a positive amount with up to 7 decimal places."
+    if (hasEnforcedCap && maxWithdrawalAmount !== null && parsedAmount > maxWithdrawalAmount) {
+      return `Amount exceeds the vault's withdrawal policy cap of ${formatTokenAmount(maxWithdrawalAmount, selectedAsset.decimals)}.`
+    }
     if (vaultBalance !== null && parsedAmount > vaultBalance) {
       return `Amount exceeds the vault balance of ${formatTokenAmount(vaultBalance)} ${selectedAsset.code}.`
     }
@@ -273,7 +338,7 @@ export function VaultWithdrawPage() {
 
       const id = sent.result.unwrap()
       setProposalId(id)
-      setProposalExecuted(threshold === 1)
+      setProposalExecuted(false)
       setPhase("success")
       setReviewOpen(false)
       setAmount("")
@@ -342,7 +407,9 @@ export function VaultWithdrawPage() {
               <p className="mt-1 text-sm">
                 {proposalExecuted
                   ? "The proposal reached its approval threshold and the funds were sent."
-                  : `Your proposal includes your approval and needs ${Math.max((threshold ?? 1) - 1, 0)} more member approval${(threshold ?? 1) - 1 === 1 ? "" : "s"}.`}
+                  : threshold === 1
+                    ? "Your proposal meets the 1-of-1 approval threshold and is ready to execute from Consensus."
+                    : `Your proposal includes your approval and needs ${Math.max((threshold ?? 1) - 1, 0)} more member approval${(threshold ?? 1) - 1 === 1 ? "" : "s"}.`}
               </p>
             </div>
           </div>
@@ -359,12 +426,21 @@ export function VaultWithdrawPage() {
               </span>
             </a>
           )}
-          <Button
-            className="w-full"
-            render={<Link to={`/vaults/${vault.contract_id}`} />}
-          >
-            Return to vault
-          </Button>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button
+              variant="outline"
+              className="flex-1"
+              render={<Link to="/consensus" />}
+            >
+              Open Consensus
+            </Button>
+            <Button
+              className="flex-1"
+              render={<Link to={`/vaults/${vault.contract_id}`} />}
+            >
+              Return to vault
+            </Button>
+          </div>
         </div>
       ) : (
         <>
@@ -418,6 +494,16 @@ export function VaultWithdrawPage() {
                 </span>
               </div>
               <p className="text-xs text-muted-foreground">{balanceLabel}</p>
+              {hasEnforcedCap && maxWithdrawalAmount !== null && (
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  Policy cap:{" "}
+                  {formatTokenAmount(
+                    maxWithdrawalAmount,
+                    selectedAsset.decimals
+                  )}{" "}
+                  per proposal
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -559,6 +645,15 @@ export function VaultWithdrawPage() {
                   label="Approval threshold"
                   value={`${threshold ?? "—"} of ${vault.members.length}`}
                 />
+                {hasEnforcedCap && maxWithdrawalAmount !== null && (
+                  <SummaryRow
+                    label="Policy cap"
+                    value={formatTokenAmount(
+                      maxWithdrawalAmount,
+                      selectedAsset?.decimals
+                    )}
+                  />
+                )}
               </div>
               {error && (
                 <p role="alert" className="text-xs text-destructive">

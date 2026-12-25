@@ -509,6 +509,10 @@ export function ConsensusPage() {
                             <Badge className="h-6 rounded-md border-transparent bg-success-container px-2.5 text-xs font-semibold text-on-success-container">
                               Executed
                             </Badge>
+                          ) : proposal.approvals.length >= threshold ? (
+                            <Badge className="h-6 rounded-md border-transparent bg-info-container px-2.5 text-xs font-semibold text-on-info-container tabular-nums">
+                              Ready ({proposal.approvals.length}/{threshold})
+                            </Badge>
                           ) : (
                             <Badge className="h-6 rounded-md border-transparent bg-warning-container px-2.5 text-xs font-semibold text-on-warning-container tabular-nums">
                               Approvals ({proposal.approvals.length}/{threshold}

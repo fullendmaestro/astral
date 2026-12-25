@@ -14,18 +14,23 @@ import {
 
 import { AssetIcon } from "@/components/asset-icon"
 import { CopyButton } from "@/components/copy-button"
+import { VaultAutomationsTab } from "@/components/vault-automations-tab"
+import { VaultPolicyTab } from "@/components/vault-policy-tab"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   createTreasuryClient,
+  fetchMaxWithdrawalAmount,
   fetchTreasuryBalance,
   fetchTreasuryProposals,
   formatAddress,
   formatTokenAmount,
+  formatWithdrawalCap,
   getExplorerTxUrl,
   getTreasuryConfig,
   formatTreasuryError,
+  isUnlimitedWithdrawalCap,
   isValidStellarAccount,
   type VaultAsset,
 } from "@/lib/treasury"
@@ -45,6 +50,8 @@ type VaultDetails = {
   vault: VaultRecord
   onChainMembers: string[]
   threshold: number
+  maxWithdrawalAmount: bigint | null
+  policyError: string | null
   balances: Record<string, { value: bigint | null; error?: string }>
   proposals: Awaited<ReturnType<typeof fetchTreasuryProposals>>
 }
@@ -98,11 +105,20 @@ export function VaultDetailPage() {
         if (!vault) throw new Error("This vault is not in the Astral registry.")
 
         const client = createTreasuryClient({ contractId })
-        const [membersTx, thresholdTx, proposals, balanceEntries] =
+        const [membersTx, thresholdTx, proposals, policyResult, balanceEntries] =
           await Promise.all([
             client.get_members(),
             client.get_threshold(),
             fetchTreasuryProposals(contractId),
+            fetchMaxWithdrawalAmount(contractId)
+              .then((value) => ({ value, error: null as string | null }))
+              .catch((caught) => ({
+                value: null as bigint | null,
+                error:
+                  caught instanceof Error
+                    ? caught.message
+                    : "Policy method unavailable on this contract.",
+              })),
             Promise.all(
               config.assets.map(async (asset) => {
                 try {
@@ -137,6 +153,8 @@ export function VaultDetailPage() {
             vault,
             onChainMembers: membersTx.result,
             threshold: thresholdTx.result,
+            maxWithdrawalAmount: policyResult.value,
+            policyError: policyResult.error,
             balances: Object.fromEntries(balanceEntries),
             proposals,
           },
@@ -301,11 +319,25 @@ export function VaultDetailPage() {
               }
             />
             <KpiCard
-              label="Configured Assets"
-              value={config.assets.length.toString()}
+              label="Max Withdrawal Cap"
+              value={
+                details.maxWithdrawalAmount !== null
+                  ? formatWithdrawalCap(details.maxWithdrawalAmount)
+                  : "Unavailable"
+              }
               footer={
-                config.assets.map((asset) => asset.code).join(" & ") +
-                " supported"
+                <button
+                  type="button"
+                  onClick={() => setTab("policies")}
+                  className="inline-flex items-center gap-1 font-semibold text-info hover:underline"
+                >
+                  {details.maxWithdrawalAmount === null
+                    ? "Legacy contract"
+                    : isUnlimitedWithdrawalCap(details.maxWithdrawalAmount)
+                      ? "Configure cap"
+                      : "Manage policy"}
+                  <ArrowRight className="size-3.5" />
+                </button>
               }
             />
             <KpiCard
@@ -362,8 +394,40 @@ export function VaultDetailPage() {
               }
             />
           )}
-          {tab === "policies" && <UnsupportedTab kind="policy" />}
-          {tab === "automation" && <UnsupportedTab kind="automation" />}
+          {tab === "policies" && (
+            <VaultPolicyTab
+              contractId={contractId}
+              onChainMembers={details.onChainMembers}
+              threshold={details.threshold}
+              initialPolicy={details.maxWithdrawalAmount}
+              policyError={details.policyError}
+              onPolicyUpdated={(amount) =>
+                setDetailsResult((current) =>
+                  current?.contractId === contractId && current.details
+                    ? {
+                        ...current,
+                        details: {
+                          ...current.details,
+                          maxWithdrawalAmount: amount,
+                          policyError: null,
+                        },
+                      }
+                    : current
+                )
+              }
+            />
+          )}
+          {tab === "automation" && (
+            <VaultAutomationsTab
+              contractId={contractId}
+              vaultName={details.vault.name}
+              assets={config.assets}
+              members={details.vault.members}
+              onChainMembers={details.onChainMembers}
+              threshold={details.threshold}
+              maxWithdrawalAmount={details.maxWithdrawalAmount}
+            />
+          )}
         </>
       ) : null}
     </section>
@@ -805,6 +869,11 @@ function AssetsAndRolesTab({
                           <Badge className="rounded-md border-transparent bg-success-container px-2.5 text-xs font-semibold text-on-success-container">
                             Executed
                           </Badge>
+                        ) : proposal.approvals.length >= details.threshold ? (
+                          <Badge className="rounded-md border-transparent bg-info-container px-2.5 text-xs font-semibold text-on-info-container tabular-nums">
+                            Ready ({proposal.approvals.length}/
+                            {details.threshold})
+                          </Badge>
                         ) : (
                           <Badge className="rounded-md border-transparent bg-warning-container px-2.5 text-xs font-semibold text-on-warning-container tabular-nums">
                             Quorum ({proposal.approvals.length}/
@@ -820,24 +889,6 @@ function AssetsAndRolesTab({
           )}
         </div>
       </div>
-    </div>
-  )
-}
-
-function UnsupportedTab({ kind }: { kind: "policy" | "automation" }) {
-  const isPolicy = kind === "policy"
-  return (
-    <div className="rounded-xl border border-dashed border-border bg-card px-6 py-12 text-center shadow-xs">
-      <h2 className="font-heading text-base font-bold text-foreground">
-        {isPolicy
-          ? "Policies are not available yet"
-          : "Automations are not available yet"}
-      </h2>
-      <p className="mx-auto mt-2 max-w-lg text-sm text-muted-foreground">
-        The current Soroban vault contract only supports token deposits and
-        threshold-approved withdrawals. No simulated or off-chain rules are
-        displayed here.
-      </p>
     </div>
   )
 }
