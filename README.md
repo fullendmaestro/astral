@@ -36,6 +36,22 @@ with vault WASM hash
 The factory requires its creator to be a vault member; the vault constructor
 rejects empty or duplicate member sets and invalid thresholds.
 
+## Set up Testnet test wallets and trustlines
+
+Run `accounts.sh` to generate and Friendbot-fund the local `stellar keys`
+identities (`alice`, `bob`, `carol`, `dave`, `eve`, `frank`, `grace`) on Testnet
+and attach `USDC` (`GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`)
+and `EURC` (`GB3Q6QDZYTHWT7E5PVS3W7FUT5GVAFC5KSZFFLPU25GO7VTC3NM2ZTVO`)
+trustlines via `stellar tx new change-trust --build-only`, `stellar tx sign`,
+and `stellar tx send`:
+
+```sh
+./accounts.sh
+```
+
+Accounts that already have a trustline or lack XLM reserve will log a warning
+and continue rather than aborting the batch.
+
 ## Run the frontend
 
 The Vite app and generated TypeScript contract bindings are in
