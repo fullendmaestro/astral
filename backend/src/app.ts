@@ -1,6 +1,7 @@
 import cors from "cors";
 import express from "express";
 import { vaultRouter } from "./routes/vaults.ts";
+import { automationRouter } from "./routes/automations.ts";
 
 const app = express();
 
@@ -16,6 +17,7 @@ app.get("/api/health", (_request, response) => {
 });
 
 app.use("/api/vaults", vaultRouter);
+app.use("/api/automations", automationRouter);
 
 app.use(
   (

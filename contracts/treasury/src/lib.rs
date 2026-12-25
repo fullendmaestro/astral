@@ -18,6 +18,7 @@ enum DataKey {
     Threshold,
     ProposalCount,
     Proposal(u32),
+    MaxWithdrawalAmount,
 }
 
 #[contracttype]
@@ -45,6 +46,7 @@ pub enum TreasuryError {
     AlreadyApproved = 8,
     AlreadyExecuted = 9,
     NotAllApproved = 10,
+    ExceedsPolicyLimit = 11,
 }
 
 #[contractevent(topics = ["deposit"], data_format = "single-value")]
@@ -128,6 +130,9 @@ impl TreasuryContract {
         env.storage()
             .instance()
             .set(&DataKey::ProposalCount, &0_u32);
+        env.storage()
+            .instance()
+            .set(&DataKey::MaxWithdrawalAmount, &i128::MAX);
         Ok(())
     }
 
@@ -176,6 +181,31 @@ impl TreasuryContract {
             .expect("proposal counter must be initialized")
     }
 
+    pub fn get_max_withdrawal_amount(env: Env) -> i128 {
+        Self::bump_instance_ttl(&env);
+        env.storage()
+            .instance()
+            .get(&DataKey::MaxWithdrawalAmount)
+            .expect("withdrawal policy must be initialized")
+    }
+
+    pub fn set_max_withdrawal_amount(
+        env: Env,
+        member: Address,
+        amount: i128,
+    ) -> Result<(), TreasuryError> {
+        Self::bump_instance_ttl(&env);
+        Self::require_member(&env, &member)?;
+        member.require_auth();
+        if amount <= 0 {
+            return Err(TreasuryError::InvalidAmount);
+        }
+        env.storage()
+            .instance()
+            .set(&DataKey::MaxWithdrawalAmount, &amount);
+        Ok(())
+    }
+
     pub fn is_member(env: Env, member: Address) -> bool {
         Self::bump_instance_ttl(&env);
         let key = DataKey::Member(member);
@@ -222,7 +252,6 @@ impl TreasuryContract {
         if amount <= 0 {
             return Err(TreasuryError::InvalidAmount);
         }
-
         from.require_auth();
         TokenClient::new(&env, &token).transfer(&from, &env.current_contract_address(), &amount);
         Deposited {
@@ -244,6 +273,9 @@ impl TreasuryContract {
         Self::bump_instance_ttl(&env);
         if amount <= 0 {
             return Err(TreasuryError::InvalidAmount);
+        }
+        if amount > Self::max_withdrawal_amount(&env) {
+            return Err(TreasuryError::ExceedsPolicyLimit);
         }
         Self::require_member(&env, &proposer)?;
         proposer.require_auth();
@@ -344,6 +376,12 @@ impl TreasuryContract {
 }
 
 impl TreasuryContract {
+    fn max_withdrawal_amount(env: &Env) -> i128 {
+        env.storage()
+            .instance()
+            .get(&DataKey::MaxWithdrawalAmount)
+            .expect("withdrawal policy must be initialized")
+    }
     fn member_count(env: &Env) -> u32 {
         env.storage()
             .instance()
@@ -377,7 +415,10 @@ impl TreasuryContract {
         Self::bump_persistent_ttl(env, &key);
     }
 
-    fn execute_withdrawal_inner(env: &Env, proposal: &WithdrawalProposal) -> Result<(), TreasuryError> {
+    fn execute_withdrawal_inner(
+        env: &Env,
+        proposal: &WithdrawalProposal,
+    ) -> Result<(), TreasuryError> {
         let token_client = TokenClient::new(env, &proposal.token);
         let balance = token_client.balance(&env.current_contract_address());
         if proposal.amount > balance {

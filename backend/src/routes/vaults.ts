@@ -219,3 +219,27 @@ vaultRouter.patch("/:contractId/members", async (request, response) => {
   if (error) throw error;
   response.json({ vault: data });
 });
+
+vaultRouter.get("/:contractId/policy", async (request, response) => {
+  const contractId = String(request.params.contractId);
+  if (!StrKey.isValidContract(contractId)) {
+    response.status(400).json({ error: "Invalid vault contract ID." });
+    return;
+  }
+  const config = getStellarConfig();
+  const { data, error } = await getSupabaseClient()
+    .from("vaults").select("contract_id").eq("contract_id", contractId)
+    .eq("network", config.network).maybeSingle();
+  if (error) throw error;
+  if (!data) {
+    response.status(404).json({ error: "Vault not found in the registry." });
+    return;
+  }
+  if (!config.rpcUrl) {
+    response.status(503).json({ error: "STELLAR_RPC_URL must be configured for this network." });
+    return;
+  }
+  const policy = await new rpc.Server(config.rpcUrl)
+    .queryContract<bigint>(contractId, "get_max_withdrawal_amount");
+  response.json({ policy: { maxWithdrawalAmount: policy.result.toString() } });
+});

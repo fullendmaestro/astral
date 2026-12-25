@@ -23,10 +23,10 @@ the secret key in the frontend or commit `.env`.
 
 ## Apply the registry migration
 
-The schema and public-read-only RLS policy are in
-`supabase/migrations/20261224000000_create_vault_registry.sql`. Link this
-directory to the Supabase project and apply the migration using the Supabase
-CLI and the project's database password:
+The vault registry and recurring intent schemas with public-read-only RLS are
+in `supabase/migrations/`. Link this directory to the Supabase project and
+apply both migrations using the Supabase CLI and the project's database
+password:
 
 ```sh
 pnpm dlx supabase link --project-ref <project-ref>
@@ -50,6 +50,32 @@ returns `{ "status": "ok" }`. Set `FRONTEND_ORIGIN` if the frontend is served
 from a different origin; `PORT` can override the API port. `GET /api/vaults`
 lists registered vaults and `POST /api/vaults` verifies and registers a
 factory-created vault.
+
+`GET /api/vaults/:contractId/policy` reads the vault's live on-chain maximum
+withdrawal amount. A member changes that policy by submitting the contract's
+`set_max_withdrawal_amount` method with their wallet; the API does not sign
+policy transactions.
+
+## Recurring withdrawal intents
+
+Set a private `AUTOMATION_API_KEY` in the backend environment. `POST
+/api/automations` requires the matching `x-automation-api-key` header and
+accepts `contractId`, `name`, `token`, `recipient`, integer-string `amount`,
+`intervalSeconds` (one hour through one year), `nextRunAt` (ISO timestamp), and
+`createdBy`. The API checks that the registered vault exists and `createdBy` is
+an on-chain member. `GET /api/automations/due` uses the same header and returns
+enabled intents whose `next_run_at` has arrived.
+
+After handling a due item, `POST /api/automations/:id/advance` with
+`{"nextRunAt":"<future ISO timestamp>"}` moves its next run forward. This
+requires the same API key and only updates enabled records on the configured
+network.
+
+The automation endpoints do not submit transactions. An operator advances the
+intent after handling it, then uses a vault member wallet to propose a
+withdrawal. The contract cap and
+approval threshold remain in force. Keep the API key private and rotate it
+through the deployment environment.
 
 Build the TypeScript backend with `pnpm build`; use `pnpm start` to run the
 compiled server.

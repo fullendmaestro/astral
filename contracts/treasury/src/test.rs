@@ -30,7 +30,9 @@ fn withdrawals_execute_after_the_member_threshold_approves() {
     assert_eq!(client.get_balance(&token), 600);
     assert!(!client.get_proposal(&proposal_id).executed);
 
-    assert!(client.approve_withdrawal(&members.get(1).unwrap(), &proposal_id));
+    assert!(!client.approve_withdrawal(&members.get(1).unwrap(), &proposal_id));
+    assert!(!client.get_proposal(&proposal_id).executed);
+    assert!(client.execute_withdrawal(&members.get(0).unwrap(), &proposal_id));
     assert_eq!(client.get_balance(&token), 350);
     assert_eq!(TokenClient::new(&env, &token).balance(&user), 650);
     assert!(client.get_proposal(&proposal_id).executed);
@@ -56,16 +58,33 @@ fn rejects_zero_or_negative_amounts() {
 }
 
 #[test]
-fn insufficient_balance_does_not_record_the_final_approval() {
+fn withdrawal_policy_limits_proposals_and_can_be_updated_by_a_member() {
+    let (env, members, user, token, contract_id) = setup();
+    let client = TreasuryContractClient::new(&env, &contract_id);
+    assert_eq!(client.get_max_withdrawal_amount(), i128::MAX);
+    client.set_max_withdrawal_amount(&members.get(0).unwrap(), &100);
+    assert_eq!(client.get_max_withdrawal_amount(), 100);
+    assert_eq!(
+        client.try_propose_withdrawal(&members.get(0).unwrap(), &token, &user, &101),
+        Err(Ok(TreasuryError::ExceedsPolicyLimit))
+    );
+    assert_eq!(client.get_proposal_count(), 0);
+    client.propose_withdrawal(&members.get(0).unwrap(), &token, &user, &100);
+}
+
+#[test]
+fn insufficient_balance_does_not_execute_an_approved_proposal() {
     let (env, members, user, token, contract_id) = setup();
     let client = TreasuryContractClient::new(&env, &contract_id);
 
     let proposal_id = client.propose_withdrawal(&members.get(0).unwrap(), &token, &user, &1);
+    assert!(!client.approve_withdrawal(&members.get(1).unwrap(), &proposal_id));
+    assert_eq!(client.get_proposal(&proposal_id).approvals.len(), 2);
     assert_eq!(
-        client.try_approve_withdrawal(&members.get(1).unwrap(), &proposal_id),
+        client.try_execute_withdrawal(&members.get(0).unwrap(), &proposal_id),
         Err(Ok(TreasuryError::InsufficientBalance))
     );
-    assert_eq!(client.get_proposal(&proposal_id).approvals.len(), 1);
+    assert!(!client.get_proposal(&proposal_id).executed);
 }
 
 #[test]
@@ -133,7 +152,7 @@ fn exposes_member_set_and_threshold() {
 }
 
 #[test]
-fn threshold_one_executes_on_submission() {
+fn threshold_one_proposal_can_be_executed_by_a_member() {
     let env = Env::default();
     env.mock_all_auths();
     let member = Address::generate(&env);
@@ -149,6 +168,8 @@ fn threshold_one_executes_on_submission() {
 
     let proposal_id = client.propose_withdrawal(&member, &token, &user, &40);
 
+    assert!(!client.get_proposal(&proposal_id).executed);
+    assert!(client.execute_withdrawal(&member, &proposal_id));
     assert!(client.get_proposal(&proposal_id).executed);
     assert_eq!(client.get_balance(&token), 60);
 }
