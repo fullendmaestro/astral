@@ -67,3 +67,19 @@ export async function registerVault(input: {
   const data = await readJson(response, z.object({ vault: VaultRecordSchema }))
   return data.vault
 }
+
+export async function updateVaultMembers(
+  contractId: string,
+  members: VaultMember[]
+): Promise<VaultRecord> {
+  const response = await fetch(
+    `${getApiUrl()}/api/vaults/${encodeURIComponent(contractId)}/members`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ members }),
+    }
+  )
+  const data = await readJson(response, z.object({ vault: VaultRecordSchema }))
+  return data.vault
+}

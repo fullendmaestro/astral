@@ -45,6 +45,7 @@ export function VaultCreatePage() {
   const [name, setName] = useState("")
   const [creatorName, setCreatorName] = useState("Vault creator")
   const [members, setMembers] = useState<MemberDraft[]>([])
+  const [thresholdInput, setThresholdInput] = useState("1")
   const [phase, setPhase] = useState<SubmissionPhase>("idle")
   const [error, setError] = useState<string | null>(null)
   const [registrationFailure, setRegistrationFailure] = useState<{
@@ -75,7 +76,7 @@ export function VaultCreatePage() {
   const hasDuplicateMembers =
     new Set(validMembers.map((member) => member.address.trim())).size !==
     validMembers.length
-  const selectedThreshold = Math.max(validMembers.length, 1)
+  const selectedThreshold = Number(thresholdInput)
   const creatorIsMember =
     !!address &&
     validMembers.some((member) => member.address.trim() === address)
@@ -87,6 +88,7 @@ export function VaultCreatePage() {
     validMembers.length === displayedMembers.length &&
     !hasDuplicateMembers &&
     creatorIsMember &&
+    Number.isInteger(selectedThreshold) &&
     selectedThreshold >= 1 &&
     selectedThreshold <= validMembers.length &&
     registrationFailure === null &&
@@ -276,7 +278,7 @@ export function VaultCreatePage() {
         </div>
         <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
           Deploy a member-governed treasury with an approval threshold. Members
-          and threshold are fixed when the vault is created.
+          and the approval threshold are set when the vault is created.
         </p>
       </div>
 
@@ -374,12 +376,29 @@ export function VaultCreatePage() {
             </div>
 
             <div className="space-y-2">
-              <Label>Approval requirement</Label>
-              <div className="flex h-10 items-center rounded-lg border border-input bg-muted/40 px-3 text-sm text-foreground">
-                All {validMembers.length} members
-              </div>
+              <Label htmlFor="vault-threshold">Approval requirement</Label>
+              <Select
+                value={thresholdInput}
+                onValueChange={(value) => value && setThresholdInput(value)}
+                disabled={phase !== "idle" || registrationFailure !== null}
+              >
+                <SelectTrigger id="vault-threshold" className="w-full">
+                  <SelectValue placeholder="Choose approval threshold" />
+                </SelectTrigger>
+                <SelectContent>
+                  {Array.from(
+                    { length: displayedMembers.length },
+                    (_, index) => index + 1
+                  ).map((threshold) => (
+                    <SelectItem key={threshold} value={String(threshold)}>
+                      {threshold} of {displayedMembers.length}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <p className="text-xs text-muted-foreground">
-                Every member must approve before a withdrawal can be executed.
+                Choose how many of the {displayedMembers.length} configured
+                members must approve each withdrawal.
               </p>
             </div>
 
@@ -534,14 +553,13 @@ export function VaultCreatePage() {
                 value={`${validMembers.length} configured`}
               />
               <ReviewRow
-                label="Threshold"
+                label="Approval threshold"
                 value={`${selectedThreshold} of ${validMembers.length}`}
               />
               <ReviewRow label="Network" value="Stellar Testnet" />
               <div className="rounded-lg bg-info-container px-3 py-2.5 text-xs leading-relaxed text-on-info-container">
                 Member addresses and approval threshold are enforced by the
-                vault contract. Roles and names are labels only; editing vault
-                membership is not currently supported.
+                vault contract. Roles and names are registry labels.
               </div>
               <Button
                 className="h-9 w-full"

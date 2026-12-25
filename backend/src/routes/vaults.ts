@@ -24,6 +24,10 @@ const CreateVaultSchema = z
   })
   .strict();
 
+const UpdateMembersSchema = z.object({
+  members: z.array(MemberSchema).min(1).max(100),
+}).strict();
+
 export const vaultRouter = Router();
 
 vaultRouter.get("/", async (_request, response) => {
@@ -159,4 +163,59 @@ vaultRouter.post("/", async (request, response) => {
   }
 
   response.status(201).json({ vault: data });
+});
+
+vaultRouter.patch("/:contractId/members", async (request, response) => {
+  const contractId = String(request.params.contractId);
+  if (!StrKey.isValidContract(contractId)) {
+    response.status(400).json({ error: "Invalid vault contract ID." });
+    return;
+  }
+  const parsed = UpdateMembersSchema.safeParse(request.body);
+  if (!parsed.success) {
+    response.status(400).json({ error: "Invalid vault member metadata." });
+    return;
+  }
+  const members = parsed.data.members;
+  const addresses = members.map((member) => member.address);
+  if (new Set(addresses).size !== addresses.length) {
+    response.status(400).json({ error: "Vault members must be unique." });
+    return;
+  }
+
+  const config = getStellarConfig();
+  const { data: existing, error: lookupError } = await getSupabaseClient()
+    .from("vaults")
+    .select("contract_id")
+    .eq("contract_id", contractId)
+    .eq("network", config.network)
+    .maybeSingle();
+  if (lookupError) throw lookupError;
+  if (!existing) {
+    response.status(404).json({ error: "Vault not found in the registry." });
+    return;
+  }
+  if (!config.rpcUrl) {
+    response.status(503).json({ error: "STELLAR_RPC_URL must be configured for this network." });
+    return;
+  }
+
+  const server = new rpc.Server(config.rpcUrl);
+  const onChainMembers = await server.queryContract<string[]>(contractId, "get_members");
+  const actual = new Set(onChainMembers.result.map(String));
+  const supplied = new Set(addresses);
+  if (actual.size !== supplied.size || [...actual].some((address) => !supplied.has(address))) {
+    response.status(422).json({ error: "Member metadata must match the on-chain vault member set." });
+    return;
+  }
+
+  const { data, error } = await getSupabaseAdminClient()
+    .from("vaults")
+    .update({ members })
+    .eq("contract_id", contractId)
+    .eq("network", config.network)
+    .select("contract_id, name, network, creator, threshold, members, transaction_hash, created_at")
+    .single();
+  if (error) throw error;
+  response.json({ vault: data });
 });

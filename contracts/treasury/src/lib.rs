@@ -162,7 +162,10 @@ impl TreasuryContract {
 
     pub fn get_threshold(env: Env) -> u32 {
         Self::bump_instance_ttl(&env);
-        Self::member_count(&env)
+        env.storage()
+            .instance()
+            .get(&DataKey::Threshold)
+            .expect("treasury threshold must be initialized")
     }
 
     pub fn get_proposal_count(env: Env) -> u32 {
@@ -181,6 +184,27 @@ impl TreasuryContract {
             Self::bump_persistent_ttl(&env, &key);
         }
         is_member
+    }
+
+    pub fn add_member(env: Env, proposer: Address, member: Address) -> Result<(), TreasuryError> {
+        Self::bump_instance_ttl(&env);
+        Self::require_member(&env, &proposer)?;
+        proposer.require_auth();
+
+        let member_key = DataKey::Member(member.clone());
+        if env.storage().persistent().has(&member_key) {
+            return Err(TreasuryError::DuplicateMember);
+        }
+        let member_count = Self::member_count(&env);
+        let index_key = DataKey::MemberAt(member_count);
+        env.storage().persistent().set(&member_key, &());
+        env.storage().persistent().set(&index_key, &member);
+        Self::bump_persistent_ttl(&env, &member_key);
+        Self::bump_persistent_ttl(&env, &index_key);
+        env.storage()
+            .instance()
+            .set(&DataKey::MemberCount, &(member_count + 1));
+        Ok(())
     }
 
     pub fn get_balance(env: Env, token: Address) -> i128 {
@@ -300,7 +324,12 @@ impl TreasuryContract {
         if proposal.executed {
             return Err(TreasuryError::AlreadyExecuted);
         }
-        if proposal.approvals.len() < Self::member_count(&env) {
+        let threshold: u32 = env
+            .storage()
+            .instance()
+            .get(&DataKey::Threshold)
+            .expect("treasury threshold must be initialized");
+        if proposal.approvals.len() < threshold {
             return Err(TreasuryError::NotAllApproved);
         }
 

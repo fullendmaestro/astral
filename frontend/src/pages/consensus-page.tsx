@@ -183,7 +183,9 @@ export function ConsensusPage() {
               }
             : item
         )
-        setPendingCount(updated.filter((item) => !item.proposal.executed).length)
+        setPendingCount(
+          updated.filter((item) => !item.proposal.executed).length
+        )
         return updated
       })
     } catch (caught) {
@@ -229,7 +231,9 @@ export function ConsensusPage() {
             ? { ...item, proposal: { ...item.proposal, executed: true } }
             : item
         )
-        setPendingCount(updated.filter((item) => !item.proposal.executed).length)
+        setPendingCount(
+          updated.filter((item) => !item.proposal.executed).length
+        )
         return updated
       })
     } catch (caught) {
@@ -432,8 +436,7 @@ export function ConsensusPage() {
                   const isMember =
                     !!address &&
                     vault.members.some((member) => member.address === address)
-                  const canApprove =
-                    !proposal.executed && isMember && !approved
+                  const canApprove = !proposal.executed && isMember && !approved
                   const canExecute =
                     !proposal.executed &&
                     isMember &&
@@ -508,7 +511,8 @@ export function ConsensusPage() {
                             </Badge>
                           ) : (
                             <Badge className="h-6 rounded-md border-transparent bg-warning-container px-2.5 text-xs font-semibold text-on-warning-container tabular-nums">
-                              Approvals ({proposal.approvals.length}/{threshold})
+                              Approvals ({proposal.approvals.length}/{threshold}
+                              )
                             </Badge>
                           )}
                         </td>
@@ -634,8 +638,8 @@ export function ConsensusPage() {
                                     {proposal.executed
                                       ? "Threshold met · Executed on-chain"
                                       : proposal.approvals.length >= threshold
-                                        ? "All members approved · Ready to execute"
-                                        : `${proposal.approvals.length} of ${threshold} members approved · Execution unlocks after all approvals`}
+                                        ? "Threshold met · Ready to execute"
+                                        : `${proposal.approvals.length} of ${threshold} members approved · Execution unlocks when the threshold is met`}
                                   </span>
                                 </div>
                               </div>

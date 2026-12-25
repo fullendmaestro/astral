@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { Link, useParams } from "react-router-dom"
+import { useAddress, useKitActions } from "@stellar-wallets-kit/react"
 import {
   ArrowDownLeft,
   ArrowLeft,
@@ -7,6 +8,7 @@ import {
   ArrowUpRight,
   ExternalLink,
   LoaderCircle,
+  Plus,
   ShieldAlert,
 } from "lucide-react"
 
@@ -23,14 +25,19 @@ import {
   formatTokenAmount,
   getExplorerTxUrl,
   getTreasuryConfig,
+  formatTreasuryError,
+  isValidStellarAccount,
   type VaultAsset,
 } from "@/lib/treasury"
 import {
   fetchVaultRegistry,
+  updateVaultMembers,
   type VaultMember,
   type VaultRecord,
 } from "@/lib/vault-api"
 import { cn } from "@/lib/utils"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 
 type TabId = "assets" | "policies" | "automation"
 
@@ -296,7 +303,10 @@ export function VaultDetailPage() {
             <KpiCard
               label="Configured Assets"
               value={config.assets.length.toString()}
-              footer={config.assets.map((asset) => asset.code).join(" & ") + " supported"}
+              footer={
+                config.assets.map((asset) => asset.code).join(" & ") +
+                " supported"
+              }
             />
             <KpiCard
               label="Pending Withdrawals"
@@ -333,6 +343,23 @@ export function VaultDetailPage() {
               contractId={contractId}
               assets={config.assets}
               details={details}
+              onMembersUpdated={(vault) =>
+                setDetailsResult((current) =>
+                  current?.contractId === contractId && current.details
+                    ? {
+                        ...current,
+                        details: {
+                          ...current.details,
+                          vault,
+                          onChainMembers: vault.members.map(
+                            (member) => member.address
+                          ),
+                          threshold: vault.threshold,
+                        },
+                      }
+                    : current
+                )
+              }
             />
           )}
           {tab === "policies" && <UnsupportedTab kind="policy" />}
@@ -369,11 +396,80 @@ function AssetsAndRolesTab({
   contractId,
   assets,
   details,
+  onMembersUpdated,
 }: {
   contractId: string
   assets: VaultAsset[]
   details: VaultDetails
+  onMembersUpdated: (vault: VaultRecord) => void
 }) {
+  const address = useAddress()
+  const { signTransaction } = useKitActions()
+  const [memberName, setMemberName] = useState("")
+  const [memberAddress, setMemberAddress] = useState("")
+  const [memberRole, setMemberRole] = useState<VaultMember["role"]>("signer")
+  const [addingMember, setAddingMember] = useState(false)
+  const [memberError, setMemberError] = useState<string | null>(null)
+  const [memberSuccess, setMemberSuccess] = useState<string | null>(null)
+  const [memberFormOpen, setMemberFormOpen] = useState(false)
+  const canAddMember = !!address && details.onChainMembers.includes(address)
+  const addMember = async () => {
+    setMemberError(null)
+    setMemberSuccess(null)
+    const normalizedAddress = memberAddress.trim()
+    const normalizedName = memberName.trim()
+    if (!canAddMember || !address) {
+      setMemberError("Connect a current vault member wallet to add a member.")
+      return
+    }
+    if (!isValidStellarAccount(normalizedAddress) || !normalizedName) {
+      setMemberError("Enter a valid Stellar account address and member name.")
+      return
+    }
+    if (details.onChainMembers.includes(normalizedAddress)) {
+      setMemberError("That account is already a vault member.")
+      return
+    }
+    if (details.onChainMembers.length >= 100) {
+      setMemberError("This vault has reached the 100 member limit.")
+      return
+    }
+    setAddingMember(true)
+    try {
+      const client = createTreasuryClient({
+        contractId,
+        publicKey: address,
+        signTransaction: (xdr, options) => signTransaction(xdr, options),
+      })
+      const tx = await client.add_member({
+        proposer: address,
+        member: normalizedAddress,
+      })
+      if (tx.result.isErr()) throw new Error(tx.result.unwrapErr().message)
+      const sent = await tx.signAndSend()
+      if (sent.result.isErr()) throw new Error(sent.result.unwrapErr().message)
+      const members = await client.get_members()
+      const metadata = [
+        ...details.vault.members,
+        { address: normalizedAddress, name: normalizedName, role: memberRole },
+      ]
+      const updatedVault = await updateVaultMembers(contractId, metadata)
+      if (members.result.length !== updatedVault.members.length) {
+        throw new Error(
+          "The on-chain member update succeeded, but registry verification failed. Refresh the page to retry syncing labels."
+        )
+      }
+      onMembersUpdated(updatedVault)
+      setMemberName("")
+      setMemberAddress("")
+      setMemberRole("signer")
+      setMemberSuccess(`${normalizedName} was added to the vault.`)
+    } catch (error) {
+      setMemberError(formatTreasuryError(error))
+    } finally {
+      setAddingMember(false)
+    }
+  }
   const onChainSet = new Set(details.onChainMembers)
   const assetCode = (tokenId: string) =>
     assets.find((asset) => asset.contractId === tokenId)?.code ??
@@ -480,9 +576,18 @@ function AssetsAndRolesTab({
             <h2 className="font-heading text-base font-bold tracking-tight text-foreground">
               Members &amp; Roles
             </h2>
-            <span className="rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">
-              Fixed on-chain
-            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8 rounded-lg bg-card px-3 text-xs font-semibold"
+              onClick={() => setMemberFormOpen((open) => !open)}
+              aria-expanded={memberFormOpen}
+              aria-controls="add-vault-member-form"
+            >
+              <Plus className="size-3.5" />
+              Add member
+            </Button>
           </div>
 
           <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
@@ -532,6 +637,97 @@ function AssetsAndRolesTab({
               stored in the registry.
             </div>
           </div>
+          {memberFormOpen && (
+            <div
+              id="add-vault-member-form"
+              className="rounded-xl border border-border bg-card p-4 shadow-xs"
+            >
+              <h3 className="font-heading text-sm font-bold text-foreground">
+                Add a vault member
+              </h3>
+              <p className="mt-1 text-xs text-muted-foreground">
+                An existing member must connect and authorize this on-chain
+                change.
+              </p>
+              <div className="mt-3 grid gap-3">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="new-member-name">Name</Label>
+                  <Input
+                    id="new-member-name"
+                    value={memberName}
+                    onChange={(event) => setMemberName(event.target.value)}
+                    maxLength={80}
+                    placeholder="Member name"
+                    disabled={addingMember}
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="new-member-address">
+                    Stellar account address
+                  </Label>
+                  <Input
+                    id="new-member-address"
+                    value={memberAddress}
+                    onChange={(event) => setMemberAddress(event.target.value)}
+                    placeholder="G..."
+                    disabled={addingMember}
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="new-member-role">Role label</Label>
+                  <select
+                    id="new-member-role"
+                    value={memberRole}
+                    onChange={(event) =>
+                      setMemberRole(event.target.value as VaultMember["role"])
+                    }
+                    disabled={addingMember}
+                    className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                  >
+                    <option value="signer">Signer</option>
+                    <option value="treasurer">Treasurer</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                </div>
+                {memberError && (
+                  <p role="alert" className="text-xs text-destructive">
+                    {memberError}
+                  </p>
+                )}
+                {memberSuccess && (
+                  <p role="status" className="text-xs text-emerald-700">
+                    {memberSuccess}
+                  </p>
+                )}
+                <Button
+                  onClick={() => void addMember()}
+                  disabled={
+                    !canAddMember ||
+                    addingMember ||
+                    details.onChainMembers.length >= 100
+                  }
+                >
+                  {addingMember ? (
+                    <LoaderCircle className="size-4 animate-spin" />
+                  ) : (
+                    <ArrowRight className="size-4" />
+                  )}
+                  {addingMember ? "Adding member..." : "Add member"}
+                </Button>
+                {!address && (
+                  <p className="text-xs text-muted-foreground">
+                    Connect a vault member wallet to continue.
+                  </p>
+                )}
+                {address && !canAddMember && (
+                  <p className="text-xs text-muted-foreground">
+                    The connected wallet is not an on-chain member of this
+                    vault.
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

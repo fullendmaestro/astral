@@ -24,10 +24,10 @@ export const TreasuryError = {
   6 : { message: "NotMember" },
   7 : { message: "ProposalNotFound" },
   8 : { message: "AlreadyApproved" },
-  9 : { message: "AlreadyExecuted" }
+  9 : { message: "AlreadyExecuted" },
+  10 : { message: "NotAllApproved" }
 }
-export type TreasuryError =
-  (typeof TreasuryError)[keyof typeof TreasuryError]
+export type TreasuryError = (typeof TreasuryError)[keyof typeof TreasuryError]
 
 /**
  * Struct: WithdrawalProposal
@@ -81,4 +81,4 @@ export interface WithdrawalProposedEvent {
   };
 }
     export type ContractEvent = DepositedEvent | WithdrawalApprovedEvent | WithdrawalExecutedEvent | WithdrawalProposedEvent;
-    
+
