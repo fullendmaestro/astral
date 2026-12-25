@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 120 120" fill="none" role="img" aria-label="Stellar Lumens (XLM)">
+  <g fill="#000000">
+    <!-- Open circular ring -->
+    <path fill-rule="evenodd" d="M60 8a52 52 0 1 0 52 52A52.06 52.06 0 0 0 60 8Zm0 10a42 42 0 1 1-42 42 42.05 42.05 0 0 1 42-42Z"/>
+    <!-- Two parallel diagonal bars forming the Stellar mark -->
+    <path d="m28.2 77.7 9.1-5.2 57.1-33 5 8.7-57.1 33-9.1 5.2-5-8.7Z"/>
+    <path d="m20.6 59.6 9.1-5.2 57.1-33 5 8.7-57.1 33-9.1 5.2-5-8.7Z"/>
+  </g>
+</svg>

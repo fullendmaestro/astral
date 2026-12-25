@@ -4,14 +4,19 @@ import {
   type WithdrawalProposal,
 } from "@astral/treasury-contract"
 import { Networks, StrKey, rpc as StellarRpc } from "@stellar/stellar-sdk"
+import usdcAvatar from "@/assets/tokens/usdc.svg"
+import xlmAvatar from "@/assets/tokens/stellar.svg"
+import eurcAvatar from "@/assets/tokens/eurc.svg"
 
 export const STELLAR_DECIMALS = 7
 
 export interface VaultAsset {
-  code: "USDC" | "XLM"
+  code: "USDC" | "XLM" | "EURC"
   name: string
   contractId: string
   decimals: number
+  usdPrice: number
+  avatar: string
 }
 
 export interface VaultOption {
@@ -29,6 +34,8 @@ const DEFAULT_TESTNET_USDC_SAC =
   "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
 const DEFAULT_TESTNET_XLM_SAC =
   "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+const DEFAULT_TESTNET_EURC_SAC =
+  "CCUUDM434BMZMYWYDITHFXHDMIVTGGD6T2I5UKNX5BSLXLW7HVR4MCGZ"
 
 export function getTreasuryConfig() {
   const rawNetwork = (import.meta.env.VITE_STELLAR_NETWORK || "testnet")
@@ -57,6 +64,8 @@ export function getTreasuryConfig() {
         import.meta.env.VITE_STELLAR_USDC_CONTRACT_ID ||
         DEFAULT_TESTNET_USDC_SAC,
       decimals: STELLAR_DECIMALS,
+      usdPrice: 1,
+      avatar: usdcAvatar,
     },
     {
       code: "XLM",
@@ -64,6 +73,18 @@ export function getTreasuryConfig() {
       contractId:
         import.meta.env.VITE_STELLAR_XLM_CONTRACT_ID || DEFAULT_TESTNET_XLM_SAC,
       decimals: STELLAR_DECIMALS,
+      usdPrice: 0.25,
+      avatar: xlmAvatar,
+    },
+    {
+      code: "EURC",
+      name: "Euro Coin",
+      contractId:
+        import.meta.env.VITE_STELLAR_EURC_CONTRACT_ID ||
+        DEFAULT_TESTNET_EURC_SAC,
+      decimals: STELLAR_DECIMALS,
+      usdPrice: 1.08,
+      avatar: eurcAvatar,
     },
   ]
 

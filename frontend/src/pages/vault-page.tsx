@@ -19,6 +19,13 @@ import {
 
 import { useConsensusCount } from "@/components/consensus-count-context"
 import { CopyButton } from "@/components/copy-button"
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarGroup,
+  AvatarGroupCount,
+  AvatarImage,
+} from "@/components/ui/avatar"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -35,6 +42,7 @@ import { fetchVaultRegistry, type VaultRecord } from "@/lib/vault-api"
 type VaultSnapshot = {
   usdcBalance: bigint
   xlmBalance: bigint
+  eurcBalance: bigint
   pendingProposals: number
 }
 
@@ -57,6 +65,7 @@ export function VaultPage() {
   const config = useMemo(() => getTreasuryConfig(), [])
   const stablecoin = config.assets.find((asset) => asset.code === "USDC")
   const nativeAsset = config.assets.find((asset) => asset.code === "XLM")
+  const euroAsset = config.assets.find((asset) => asset.code === "EURC")
 
   const loadVaults = useCallback(async () => {
     try {
@@ -71,12 +80,15 @@ export function VaultPage() {
       })
       const nextSnapshots = await Promise.all(
         records.map(async (vault) => {
-          const [usdcBalance, xlmBalance, proposals] = await Promise.all([
+          const [usdcBalance, xlmBalance, eurcBalance, proposals] = await Promise.all([
             stablecoin
               ? fetchTreasuryBalance(vault.contract_id, stablecoin.contractId)
               : Promise.resolve(0n),
             nativeAsset
               ? fetchTreasuryBalance(vault.contract_id, nativeAsset.contractId)
+              : Promise.resolve(0n),
+            euroAsset
+              ? fetchTreasuryBalance(vault.contract_id, euroAsset.contractId)
               : Promise.resolve(0n),
             fetchTreasuryProposals(vault.contract_id),
           ])
@@ -85,6 +97,7 @@ export function VaultPage() {
             {
               usdcBalance,
               xlmBalance,
+              eurcBalance,
               pendingProposals: proposals.filter(
                 (proposal) => !proposal.executed
               ).length,
@@ -109,7 +122,7 @@ export function VaultPage() {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [stablecoin, nativeAsset, setPendingCount])
+  }, [stablecoin, nativeAsset, euroAsset, setPendingCount])
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => void loadVaults(), 0)
@@ -136,6 +149,14 @@ export function VaultPage() {
     (total, snapshot) => total + snapshot.xlmBalance,
     0n
   )
+  const eurcTotal = Object.values(snapshots).reduce(
+    (total, snapshot) => total + snapshot.eurcBalance,
+    0n
+  )
+  const portfolioValue = config.assets.reduce((total, asset) => {
+    const balance = asset.code === "USDC" ? usdcTotal : asset.code === "XLM" ? xlmTotal : eurcTotal
+    return total + Number(balance) / 10 ** asset.decimals * asset.usdPrice
+  }, 0)
   const uniqueMemberCount = useMemo(() => {
     const set = new Set<string>()
     for (const vault of vaults) {
@@ -199,20 +220,33 @@ export function VaultPage() {
         className="grid gap-4 md:grid-cols-3"
       >
         <KpiCard
-          label="Total USDC Held"
+          label="Total Asset Value Held"
           value={
             loading
               ? "—"
-              : stablecoin
-                ? `${formatTokenAmount(usdcTotal, stablecoin.decimals)} USDC`
-                : "Not configured"
+              : new Intl.NumberFormat(undefined, {
+                  style: "currency",
+                  currency: "USD",
+                  maximumFractionDigits: 2,
+                }).format(portfolioValue)
           }
           footer={
-            loading
-              ? "Reading live Soroban balances"
-              : nativeAsset
-                ? `Plus ${formatTokenAmount(xlmTotal, nativeAsset.decimals)} XLM in reserves`
-                : "Live on-chain stablecoin balance"
+            <div className="flex items-center gap-2">
+              <AvatarGroup aria-label={`${config.assets.length} supported assets`}>
+                {config.assets.slice(0, 2).map((asset) => (
+                  <Avatar key={asset.code} title={asset.code}>
+                    <AvatarImage src={asset.avatar} alt={asset.code} />
+                    <AvatarFallback>{asset.code.slice(0, 2)}</AvatarFallback>
+                  </Avatar>
+                ))}
+                {config.assets.length > 2 && (
+                  <AvatarGroupCount title={config.assets.slice(2).map((asset) => asset.code).join(", ")}>
+                    +{config.assets.length - 2}
+                  </AvatarGroupCount>
+                )}
+              </AvatarGroup>
+              <span>{config.assets.length} assets included</span>
+            </div>
           }
         />
         <KpiCard
@@ -305,6 +339,7 @@ export function VaultPage() {
                       snapshot={snapshots[vault.contract_id]}
                       stablecoin={stablecoin}
                       nativeAsset={nativeAsset}
+                      euroAsset={euroAsset}
                       isExpanded={expandedId === vault.contract_id}
                       onToggle={() =>
                         setExpandedId((current) =>
@@ -352,6 +387,7 @@ function VaultRow({
   snapshot,
   stablecoin,
   nativeAsset,
+  euroAsset,
   isExpanded,
   onToggle,
 }: {
@@ -359,6 +395,7 @@ function VaultRow({
   snapshot?: VaultSnapshot
   stablecoin?: VaultAsset
   nativeAsset?: VaultAsset
+  euroAsset?: VaultAsset
   isExpanded: boolean
   onToggle: () => void
 }) {
@@ -486,6 +523,14 @@ function VaultRow({
                     </strong>{" "}
                     <span className="text-muted-foreground">XLM</span>
                   </span>
+                  <span>
+                    <strong className="font-semibold">
+                      {snapshot && euroAsset
+                        ? formatTokenAmount(snapshot.eurcBalance, euroAsset.decimals)
+                        : "—"}
+                    </strong>{" "}
+                    <span className="text-muted-foreground">EURC</span>
+                  </span>
                 </div>
               </div>
 
@@ -510,7 +555,7 @@ function VaultRow({
               <span>
                 {memberCount} {memberCount === 1 ? "Signer" : "Signers"} ·
                 Threshold: {vault.threshold}-of-{memberCount} · Assets: USDC,
-                XLM
+                XLM, EURC
               </span>
               <div className="flex items-center gap-2">
                 <Button

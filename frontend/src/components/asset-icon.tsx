@@ -1,4 +1,7 @@
 import { cn } from "cn"
+import usdcAvatar from "@/assets/tokens/usdc.svg"
+import xlmAvatar from "@/assets/tokens/stellar.svg"
+import eurcAvatar from "@/assets/tokens/eurc.svg"
 
 export function AssetIcon({
   code,
@@ -7,29 +10,8 @@ export function AssetIcon({
   code: string
   className?: string
 }) {
-  if (code === "USDC") {
-    return (
-      <span
-        aria-hidden="true"
-        className={cn(
-          "inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-info text-[10px] font-bold text-info-foreground",
-          className
-        )}
-      >
-        $
-      </span>
-    )
-  }
-
+  const avatar = code === "USDC" ? usdcAvatar : code === "EURC" ? eurcAvatar : xlmAvatar
   return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-[9px] font-bold text-primary-foreground",
-        className
-      )}
-    >
-      X
-    </span>
+    <img src={avatar} alt="" aria-hidden="true" className={cn("size-5 shrink-0 rounded-full", className)} />
   )
 }
