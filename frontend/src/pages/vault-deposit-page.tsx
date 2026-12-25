@@ -401,7 +401,8 @@ export function VaultDepositPage() {
             {!address ? (
               <Button
                 type="button"
-                className="w-full"
+                size="lg"
+                className="h-11 w-full rounded-lg text-sm font-semibold"
                 onClick={() => void authModal().catch(() => {})}
               >
                 <Wallet className="mr-2 size-4" />
@@ -410,7 +411,8 @@ export function VaultDepositPage() {
             ) : (
               <Button
                 type="submit"
-                className="w-full"
+                size="lg"
+                className="h-11 w-full rounded-lg text-sm font-semibold"
                 disabled={!parsedAmount || !selectedAsset}
               >
                 Review Deposit
