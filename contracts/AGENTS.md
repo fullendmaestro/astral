@@ -39,18 +39,26 @@ From this directory, on testnet, after a successful build:
 ```sh
 stellar contract deploy \
   --wasm target/wasm32v1-none/release/<name>.wasm \
-  --source-account <identity> \
+  --source-account alice \
   --network testnet \
   --alias <alias>
 
 stellar contract invoke \
   --id <alias> \
   --network testnet \
-  --source-account <identity> \
+  --source-account bob \
   -- hello --to world
 ```
 
-The sample `hello_world` contract exposes `hello(to: String) -> Vec<String>`. Replace that with your own functions; `stellar contract invoke --id <id> -- -h` prints the generated CLI for the deployed contract.
+Use `alice` for contract deployments and other deployment or administration
+transactions. Use `bob`, `carol`, `dave`, `eve`, `frank`, and `grace` for member
+actions during Testnet testing. Run `./accounts.sh` from the repository root to
+generate and fund these identities and attempt to establish their USDC and
+EURC trustlines.
+
+The example invocation uses `bob` as its source identity; replace the function
+and arguments with those exposed by the contract. `stellar contract invoke
+--id <id> -- -h` prints the generated CLI for the deployed contract.
 
 ## Further reading
 
