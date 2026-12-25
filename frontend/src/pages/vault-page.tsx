@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -8,6 +9,8 @@ import {
 import { Link } from "react-router-dom"
 import {
   ArrowRight,
+  ChevronDown,
+  ChevronRight,
   LoaderCircle,
   Plus,
   RefreshCw,
@@ -50,6 +53,7 @@ export function VaultPage() {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [expandedId, setExpandedId] = useState<string | null>(null)
   const config = useMemo(() => getTreasuryConfig(), [])
   const stablecoin = config.assets.find((asset) => asset.code === "USDC")
   const nativeAsset = config.assets.find((asset) => asset.code === "XLM")
@@ -59,6 +63,12 @@ export function VaultPage() {
       const records = await fetchVaultRegistry()
       setError(null)
       setVaults(records)
+      setExpandedId((current) => {
+        if (current && records.some((v) => v.contract_id === current)) {
+          return current
+        }
+        return records[0] ? records[0].contract_id : null
+      })
       const nextSnapshots = await Promise.all(
         records.map(async (vault) => {
           const [usdcBalance, xlmBalance, proposals] = await Promise.all([
@@ -240,7 +250,8 @@ export function VaultPage() {
             All Vaults ({vaults.length})
           </h2>
           <p className="text-xs text-muted-foreground">
-            Select a vault to manage assets, members, and approvals
+            Click any row to inspect members, balances &amp; Soroban contract
+            details
           </p>
         </div>
 
@@ -269,7 +280,7 @@ export function VaultPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[820px] border-collapse text-left text-sm">
+              <table className="w-full min-w-[540px] border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-border bg-surface-container-low">
                     <th className="px-5 py-3 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
@@ -277,9 +288,6 @@ export function VaultPage() {
                     </th>
                     <th className="px-4 py-3 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
                       Quorum
-                    </th>
-                    <th className="px-4 py-3 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                      Configuration
                     </th>
                     <th className="px-4 py-3 text-right text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
                       Balance
@@ -297,6 +305,14 @@ export function VaultPage() {
                       snapshot={snapshots[vault.contract_id]}
                       stablecoin={stablecoin}
                       nativeAsset={nativeAsset}
+                      isExpanded={expandedId === vault.contract_id}
+                      onToggle={() =>
+                        setExpandedId((current) =>
+                          current === vault.contract_id
+                            ? null
+                            : vault.contract_id
+                        )
+                      }
                     />
                   ))}
                 </tbody>
@@ -336,92 +352,60 @@ function VaultRow({
   snapshot,
   stablecoin,
   nativeAsset,
+  isExpanded,
+  onToggle,
 }: {
   vault: VaultRecord
   snapshot?: VaultSnapshot
   stablecoin?: VaultAsset
   nativeAsset?: VaultAsset
+  isExpanded: boolean
+  onToggle: () => void
 }) {
   const memberCount = vault.members.length
   const pendingCount = snapshot?.pendingProposals ?? 0
 
   return (
-    <tr className="transition-colors duration-120 ease-out hover:bg-surface-container-low/45">
-      <td className="px-5 py-4 align-middle">
-        <Link
-          to={`/vaults/${vault.contract_id}`}
-          className="font-heading text-[15px] font-semibold text-foreground transition-colors hover:text-primary hover:underline"
-        >
-          {vault.name}
-        </Link>
-        <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-          <span className="font-mono">{formatAddress(vault.contract_id)}</span>
-          <CopyButton
-            value={vault.contract_id}
-            label={`Copy ${vault.name} contract ID`}
-          />
-          <span aria-hidden="true">·</span>
-          <span>Created {formatDate(vault.created_at)}</span>
-        </div>
-      </td>
-
-      <td className="px-4 py-4 align-middle">
-        <Badge className="h-6 rounded-md border-transparent bg-success-container px-2.5 text-xs font-semibold text-on-success-container">
-          {vault.threshold}-of-{memberCount} Signers
-        </Badge>
-      </td>
-
-      <td className="px-4 py-4 align-middle text-[13px] text-muted-foreground">
-        <div>
-          <span className="font-medium text-foreground">{memberCount}</span>{" "}
-          {memberCount === 1 ? "Member" : "Members"}
-          <span className="mx-1.5" aria-hidden="true">
-            ·
-          </span>
-          {pendingCount > 0 ? (
-            <span className="font-medium text-warning">
-              {pendingCount} pending
-            </span>
-          ) : (
-            <span>0 pending</span>
-          )}
-        </div>
-        <div className="mt-0.5 text-xs text-muted-foreground">
-          USDC &amp; XLM supported
-        </div>
-      </td>
-
-      <td className="px-4 py-4 text-right align-middle">
-        <div className="font-heading text-[15px] font-bold text-foreground tabular-nums">
-          {snapshot && stablecoin
-            ? `${formatTokenAmount(snapshot.usdcBalance, stablecoin.decimals)} USDC`
-            : "—"}
-        </div>
-        {snapshot && nativeAsset && snapshot.xlmBalance > 0n && (
-          <div className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-            {formatTokenAmount(snapshot.xlmBalance, nativeAsset.decimals)} XLM
+    <Fragment>
+      <tr
+        onClick={onToggle}
+        className="cursor-pointer transition-colors duration-120 ease-out hover:bg-surface-container-low/45"
+      >
+        <td className="px-5 py-3.5 align-middle">
+          <div className="flex items-center gap-2.5">
+            {isExpanded ? (
+              <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+            ) : (
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+            )}
+            <Link
+              to={`/vaults/${vault.contract_id}`}
+              onClick={(event) => event.stopPropagation()}
+              className="font-heading text-[15px] font-semibold whitespace-nowrap text-foreground transition-colors hover:text-primary hover:underline"
+            >
+              {vault.name}
+            </Link>
           </div>
-        )}
-      </td>
+        </td>
 
-      <td className="px-5 py-4 text-right align-middle">
-        <div className="inline-flex items-center justify-end gap-1.5">
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-8 rounded-lg bg-card px-3 text-xs font-semibold"
-            render={<Link to={`/vaults/${vault.contract_id}/deposit`} />}
-          >
-            Deposit
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-8 rounded-lg bg-card px-3 text-xs font-semibold"
-            render={<Link to={`/vaults/${vault.contract_id}/withdraw`} />}
-          >
-            Withdraw
-          </Button>
+        <td className="px-4 py-3.5 align-middle">
+          <Badge className="h-6 rounded-md border-transparent bg-success-container px-2.5 text-xs font-semibold whitespace-nowrap text-on-success-container">
+            {vault.threshold}-of-{memberCount} Signers
+          </Badge>
+        </td>
+
+        <td className="px-4 py-3.5 text-right align-middle">
+          <div className="font-heading text-[15px] font-bold whitespace-nowrap text-foreground tabular-nums">
+            {snapshot && stablecoin
+              ? `${formatTokenAmount(snapshot.usdcBalance, stablecoin.decimals)} USDC`
+              : "—"}
+          </div>
+        </td>
+
+        <td
+          className="px-5 py-3.5 text-right align-middle"
+          onClick={(event) => event.stopPropagation()}
+        >
           <Button
             size="sm"
             className="h-8 rounded-lg px-3.5 text-xs font-semibold"
@@ -430,8 +414,126 @@ function VaultRow({
             Open
             <ArrowRight className="size-3.5" />
           </Button>
-        </div>
-      </td>
-    </tr>
+        </td>
+      </tr>
+
+      {isExpanded && (
+        <tr>
+          <td colSpan={4} className="bg-surface-container-low/75 px-8 py-5">
+            <div className="grid gap-5 md:grid-cols-2">
+              <div>
+                <div className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                  Vault Contract
+                </div>
+                <div className="mt-1 flex items-center gap-1.5 font-mono text-xs text-foreground">
+                  <span>{formatAddress(vault.contract_id, 6, 4)}</span>
+                  <CopyButton
+                    value={vault.contract_id}
+                    label="Copy vault contract ID"
+                  />
+                  <span className="font-sans text-muted-foreground">
+                    (Created {formatDate(vault.created_at)})
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <div className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                  Quorum Policy
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-foreground">
+                  <span>
+                    {vault.threshold} of {memberCount} signers required to
+                    execute withdrawals
+                  </span>
+                  {pendingCount > 0 ? (
+                    <Link
+                      to="/consensus"
+                      className="font-semibold text-warning hover:underline"
+                    >
+                      {pendingCount} pending in queue →
+                    </Link>
+                  ) : (
+                    <span className="text-muted-foreground">· 0 pending</span>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <div className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                  Asset Balances
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-foreground tabular-nums">
+                  <span>
+                    <strong className="font-semibold">
+                      {snapshot && stablecoin
+                        ? formatTokenAmount(
+                            snapshot.usdcBalance,
+                            stablecoin.decimals
+                          )
+                        : "—"}
+                    </strong>{" "}
+                    <span className="text-muted-foreground">USDC</span>
+                  </span>
+                  <span>
+                    <strong className="font-semibold">
+                      {snapshot && nativeAsset
+                        ? formatTokenAmount(
+                            snapshot.xlmBalance,
+                            nativeAsset.decimals
+                          )
+                        : "—"}
+                    </strong>{" "}
+                    <span className="text-muted-foreground">XLM</span>
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <div className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                  Members
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-foreground">
+                  {vault.members.map((member) => (
+                    <span
+                      key={member.address}
+                      className="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 font-mono text-[11px]"
+                    >
+                      {member.name} ({formatAddress(member.address, 4, 4)})
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3 text-xs text-muted-foreground">
+              <span>
+                {memberCount} {memberCount === 1 ? "Signer" : "Signers"} ·
+                Threshold: {vault.threshold}-of-{memberCount} · Assets: USDC,
+                XLM
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 rounded-lg bg-card px-3 text-xs font-semibold"
+                  render={<Link to={`/vaults/${vault.contract_id}/deposit`} />}
+                >
+                  Deposit
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 rounded-lg bg-card px-3 text-xs font-semibold"
+                  render={<Link to={`/vaults/${vault.contract_id}/withdraw`} />}
+                >
+                  Withdraw
+                </Button>
+              </div>
+            </div>
+          </td>
+        </tr>
+      )}
+    </Fragment>
   )
 }
