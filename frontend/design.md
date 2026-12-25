@@ -17,7 +17,7 @@ The interface is organized around five core capabilities:
 - **Automations** — scheduled or event-driven treasury operations and recurring workflows.
 - **Consensus** — approvals, quorum, signer coordination, and execution status.
 
-The product uses a **Centered Workspace Shell** with a compact horizontal navigation bar. There is no persistent sidebar. The application content sits in a centered, responsive main container (typically Tailwind `max-w-7xl`) with consistent horizontal padding. A compact top navigation provides access to the core capabilities, while each page header includes an always-available **Astral Intent Command Bar** and a context-appropriate primary action.
+The product uses a **Centered Workspace Shell** with a compact horizontal navigation bar. There is no persistent sidebar. The application content sits in a centered, responsive main container (typically Tailwind `max-w-5xl`) with consistent horizontal padding. A compact top navigation provides access to the core capabilities, while each page header includes an always-available **Astral Intent Command Bar** and a context-appropriate primary action.
 
 The interface should feel dependable, precise, calm, and operationally clear. It is an institutional financial workspace, not a consumer banking app or a speculative crypto dashboard.
 
@@ -639,7 +639,7 @@ The current Stitch references for **Consensus**, **Vault / Automations**, and **
 
 - Use a pale cool-gray/alabaster page background.
 - Place the compact rounded navigation bar near the top, centered horizontally.
-- Keep the page content centered in a `max-w-7xl` container; use `w-full` and responsive side padding.
+- Keep the page content centered in a `max-w-5xl` container; use `w-full` and responsive side padding.
 - Place the page title and subtitle at the upper left of the content area.
 - Place the intent command bar and page-specific primary action on the upper right at desktop widths.
 - Keep the content density purposeful: clear separation between page header, tabs, summary cards, charts, and data tables.
@@ -650,12 +650,12 @@ Suggested shell:
 ```tsx
 <div className="min-h-screen bg-background">
   <header className="px-4 pt-4 sm:px-6">
-    <div className="mx-auto flex w-full max-w-7xl justify-center">
+    <div className="mx-auto flex w-full max-w-5xl justify-center">
       {/* Compact horizontal navigation */}
     </div>
   </header>
 
-  <main className="mx-auto w-full max-w-7xl px-4 pb-10 pt-6 sm:px-6 lg:px-8">
+  <main className="mx-auto w-full max-w-5xl px-4 pb-10 pt-6 sm:px-6 lg:px-8">
     {/* Page header and page content */}
   </main>
 </div>

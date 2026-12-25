@@ -19,7 +19,7 @@ function AppShell() {
   return (
     <div id="top" className="flex min-h-screen flex-col bg-background">
       <Navbar consensusPendingCount={pendingCount} />
-      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 pt-6 pb-10 sm:px-6 lg:px-8">
+      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pt-6 pb-10 sm:px-6 lg:px-8">
         <Routes>
           <Route path="/" element={<Navigate to="/vault" replace />} />
           <Route path="/vault" element={<VaultPage />} />

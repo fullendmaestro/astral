@@ -162,7 +162,7 @@ export function Navbar({
     <header
       className={cn("sticky top-0 z-50 w-full px-4 pt-4 sm:px-6", className)}
     >
-      <div className="mx-auto flex w-full max-w-7xl flex-col items-center">
+      <div className="mx-auto flex w-full max-w-5xl flex-col items-center">
         <nav
           aria-label="Primary navigation"
           className={cn(
