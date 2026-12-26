@@ -32,7 +32,7 @@ automationRouter.get("/due", async (request, response) => {
   const config = getStellarConfig();
   const { data, error } = await getSupabaseClient()
     .from("withdrawal_automations")
-    .select("id, contract_id, name, token, recipient, amount, interval_seconds, next_run_at, created_by")
+    .select("id, contract_id, name, token, recipient, amount:amount::text, interval_seconds, next_run_at, created_by")
     .eq("network", config.network)
     .eq("enabled", true)
     .lte("next_run_at", new Date().toISOString())
@@ -86,7 +86,7 @@ automationRouter.post("/", async (request, response) => {
       next_run_at: input.nextRunAt,
       created_by: input.createdBy,
     })
-    .select("id, contract_id, name, token, recipient, amount, interval_seconds, next_run_at, enabled, created_by, created_at")
+    .select("id, contract_id, name, token, recipient, amount:amount::text, interval_seconds, next_run_at, enabled, created_by, created_at")
     .single();
   if (error) throw error;
   response.status(201).json({ automation: data });
@@ -110,7 +110,7 @@ automationRouter.post("/:id/advance", async (request, response) => {
     .eq("id", id.data)
     .eq("network", config.network)
     .eq("enabled", true)
-    .select("id, contract_id, name, token, recipient, amount, interval_seconds, next_run_at, enabled, created_by")
+    .select("id, contract_id, name, token, recipient, amount:amount::text, interval_seconds, next_run_at, enabled, created_by")
     .maybeSingle();
   if (error) throw error;
   if (!data) {
