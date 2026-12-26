@@ -56,12 +56,13 @@ withdrawal amount. A member changes that policy by submitting the contract's
 `set_max_withdrawal_amount` method with their wallet; the API does not sign
 policy transactions.
 
-## Recurring withdrawal intents
+## Recurring withdrawal automations
 
 Set a private `AUTOMATION_API_KEY` in the backend environment. `POST
 /api/automations` requires the matching `x-automation-api-key` header and
 accepts `contractId`, `name`, `token`, `recipient`, integer-string `amount`,
-`intervalSeconds` (one hour through one year), `nextRunAt` (ISO timestamp), and
+`intervalSeconds` (one minute through one year; one-minute cadence is intended
+for Testnet testing), `nextRunAt` (ISO timestamp), and
 `createdBy`. The API checks that the registered vault exists and `createdBy` is
 an on-chain member. `GET /api/automations/due` uses the same header and returns
 enabled intents whose `next_run_at` has arrived.
@@ -71,11 +72,20 @@ After handling a due item, `POST /api/automations/:id/advance` with
 requires the same API key and only updates enabled records on the configured
 network.
 
-The automation endpoints do not submit transactions. An operator advances the
-intent after handling it, then uses a vault member wallet to propose a
-withdrawal. The contract cap and
-approval threshold remain in force. Keep the API key private and rotate it
-through the deployment environment.
+The database endpoint remains a scheduling and display registry; it does not
+authorize or execute transfers. Autonomous transfers must first be authorized
+on-chain by a vault member through `create_automation`, which fixes the token,
+recipient, amount per run, interval, and finite total budget. The member signs
+that transaction with their wallet. The contract enforces the existing
+per-withdrawal cap and will not transfer beyond the remaining budget.
+
+At each due time, any keeper can submit `execute_automation(automation_id)`.
+The keeper does not need vault-member authorization because the contract
+checks the member-approved grant and timing itself. An automation stops when
+its budget is exhausted, and its creator can call `cancel_automation` at any
+time. A cron or keeper service is still needed to submit the due transactions;
+Soroban contracts cannot wake themselves up when wall-clock time passes. Keep
+the API key private and rotate it through the deployment environment.
 
 Build the TypeScript backend with `pnpm build`; use `pnpm start` to run the
 compiled server.

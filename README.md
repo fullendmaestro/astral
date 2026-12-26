@@ -30,9 +30,9 @@ cargo test -p astral-treasury
 The `astral-treasury` contract implements member-based withdrawal proposals and
 approval thresholds. `astral-treasury-factory` creates vaults from a fixed
 uploaded treasury WASM hash. The current Testnet factory is
-`CB7ZSV6X57NDZ6PHSIXTB3NP3QKSAJXHIUK5F6R3DYNAHVHGSQZ25XDH`; it was deployed
+`CDHEHYE55QWHPN5AXOKVWPJWIDMJWIUOM75A2VFZGD32CQSIFKGYLRDS`; it was deployed
 with vault WASM hash
-`ca2db5b79d55ccc04aaedc3865cacdd1e6ceb5a482e209f130666d4f8ec67b6c`.
+`c03abb5403b21839fe6d0fc6fea927258bada3990410fb123f2712adf7e2f9a2`.
 The factory requires its creator to be a vault member; the vault constructor
 rejects empty or duplicate member sets and invalid thresholds.
 

@@ -2,6 +2,7 @@ import {
   Client,
   TreasuryError,
   type WithdrawalProposal,
+  type WithdrawalAutomation,
 } from "@astral/treasury-contract"
 import { Networks, StrKey, rpc as StellarRpc } from "@stellar/stellar-sdk"
 import usdcAvatar from "@/assets/tokens/usdc.svg"
@@ -309,6 +310,25 @@ export async function fetchTreasuryProposals(
   return proposals
 }
 
+export async function fetchTreasuryAutomations(
+  treasuryContractId: string
+): Promise<WithdrawalAutomation[]> {
+  const client = createTreasuryClient({ contractId: treasuryContractId })
+  const count = (await client.get_automation_count()).result
+  const automations: WithdrawalAutomation[] = []
+
+  for (let automationId = 0; automationId < count; automationId += 1) {
+    try {
+      const result = (await client.get_automation({ automation_id: automationId })).result
+      automations.push(result.unwrap())
+    } catch {
+      continue
+    }
+  }
+
+  return automations
+}
+
 export function getTreasuryErrorMessage(code: number): string {
   const entry = TreasuryError[code as keyof typeof TreasuryError]
   const messages: Record<number, string> = {
@@ -323,6 +343,9 @@ export function getTreasuryErrorMessage(code: number): string {
     9: "This withdrawal has already executed.",
     10: "The approval threshold has not been met yet.",
     11: "Amount exceeds the vault's maximum withdrawal policy.",
+    12: "The recurring authorization could not be found.",
+    13: "This recurring transfer is not due yet.",
+    14: "This recurring authorization is disabled or its budget is exhausted.",
   }
   return (
     messages[code] ?? entry?.message ?? `Treasury contract error (#${code}).`

@@ -1,5 +1,9 @@
 use super::*;
-use soroban_sdk::{testutils::Address as _, token::StellarAssetClient, vec, Address, Env};
+use soroban_sdk::{
+    testutils::{Address as _, Ledger as _},
+    token::StellarAssetClient,
+    vec, Address, Env,
+};
 
 fn setup() -> (Env, Vec<Address>, Address, Address, Address) {
     let env = Env::default();
@@ -172,6 +176,70 @@ fn threshold_one_proposal_can_be_executed_by_a_member() {
     assert!(client.execute_withdrawal(&member, &proposal_id));
     assert!(client.get_proposal(&proposal_id).executed);
     assert_eq!(client.get_balance(&token), 60);
+}
+
+#[test]
+fn recurring_automation_executes_with_a_finite_budget_and_can_be_cancelled() {
+    let (env, members, recipient, token, contract_id) = setup();
+    let client = TreasuryContractClient::new(&env, &contract_id);
+    StellarAssetClient::new(&env, &token).mint(&contract_id, &250);
+
+    let automation_id = client.create_automation(
+        &members.get(0).unwrap(),
+        &token,
+        &recipient,
+        &100,
+        &250,
+        &3600,
+    );
+    assert_eq!(client.get_automation_count(), 1);
+    assert_eq!(
+        client.try_execute_automation(&automation_id),
+        Err(Ok(TreasuryError::AutomationNotDue))
+    );
+
+    env.ledger().with_mut(|ledger| ledger.timestamp += 3600);
+    assert!(client.execute_automation(&automation_id));
+    assert_eq!(client.get_balance(&token), 150);
+    assert_eq!(
+        client.get_automation(&automation_id).remaining_amount,
+        150
+    );
+
+    env.ledger().with_mut(|ledger| ledger.timestamp += 3600);
+    assert!(client.execute_automation(&automation_id));
+    env.ledger().with_mut(|ledger| ledger.timestamp += 3600);
+    assert!(client.execute_automation(&automation_id));
+    let automation = client.get_automation(&automation_id);
+    assert_eq!(automation.remaining_amount, 0);
+    assert!(!automation.enabled);
+}
+
+#[test]
+fn recurring_automation_rechecks_the_withdrawal_policy() {
+    let (env, members, recipient, token, contract_id) = setup();
+    let client = TreasuryContractClient::new(&env, &contract_id);
+    StellarAssetClient::new(&env, &token).mint(&contract_id, &250);
+
+    let automation_id = client.create_automation(
+        &members.get(0).unwrap(),
+        &token,
+        &recipient,
+        &100,
+        &250,
+        &3600,
+    );
+    client.set_max_withdrawal_amount(&members.get(0).unwrap(), &50);
+    env.ledger().with_mut(|ledger| ledger.timestamp += 3600);
+
+    assert_eq!(
+        client.try_execute_automation(&automation_id),
+        Err(Ok(TreasuryError::ExceedsPolicyLimit))
+    );
+    assert_eq!(client.get_automation(&automation_id).remaining_amount, 250);
+
+    client.cancel_automation(&members.get(0).unwrap(), &automation_id);
+    assert!(!client.get_automation(&automation_id).enabled);
 }
 
 #[test]

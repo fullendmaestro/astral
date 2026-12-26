@@ -11,7 +11,7 @@ const CreateAutomationSchema = z.object({
   token: z.string().refine(StrKey.isValidContract),
   recipient: z.string().refine(StrKey.isValidEd25519PublicKey),
   amount: z.string().regex(/^[1-9][0-9]{0,37}$/),
-  intervalSeconds: z.number().int().min(3600).max(31_536_000),
+  intervalSeconds: z.number().int().min(60).max(31_536_000),
   nextRunAt: z.string().datetime(),
   createdBy: z.string().refine(StrKey.isValidEd25519PublicKey),
 }).strict();

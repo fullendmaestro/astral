@@ -1,6 +1,7 @@
-import { Fragment, useCallback, useMemo, useState, type FormEvent } from "react"
+import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent } from "react"
 import { Link } from "react-router-dom"
-import { useAddress, useKitModals } from "@stellar-wallets-kit/react"
+import { useAddress, useKitActions, useKitModals } from "@stellar-wallets-kit/react"
+import type { WithdrawalAutomation } from "@astral/treasury-contract"
 import {
   AlertCircle,
   ArrowRight,
@@ -46,6 +47,9 @@ import {
   formatIntervalSeconds,
   formatRawTokenInput,
   formatTokenAmount,
+  formatTreasuryError,
+  createTreasuryClient,
+  fetchTreasuryAutomations,
   isUnlimitedWithdrawalCap,
   isValidStellarAccount,
   parseTokenAmount,
@@ -59,10 +63,11 @@ import {
   type VaultMember,
 } from "@/lib/vault-api"
 
-const MIN_INTERVAL_SECONDS = 3600
+const MIN_INTERVAL_SECONDS = 60
 const MAX_INTERVAL_SECONDS = 31_536_000
 
 const INTERVAL_PRESETS = [
+  { label: "Every minute (testing)", value: 60 },
   { label: "Hourly", value: 3600 },
   { label: "Daily", value: 86_400 },
   { label: "Weekly", value: 604_800 },
@@ -115,6 +120,7 @@ export function VaultAutomationsTab({
   maxWithdrawalAmount,
 }: VaultAutomationsTabProps) {
   const address = useAddress()
+  const { signTransaction } = useKitActions()
   const { authModal } = useKitModals()
 
   // Session-only operator key — kept strictly in memory, never persisted.
@@ -125,6 +131,10 @@ export function VaultAutomationsTab({
   const [authError, setAuthError] = useState<string | null>(null)
 
   const [dueIntents, setDueIntents] = useState<AutomationIntent[]>([])
+  const [activeGrants, setActiveGrants] = useState<WithdrawalAutomation[]>([])
+  const [grantsLoading, setGrantsLoading] = useState(false)
+  const [grantError, setGrantError] = useState<string | null>(null)
+  const [grantActionId, setGrantActionId] = useState<number | null>(null)
   const [sessionUpdates, setSessionUpdates] = useState<
     Array<{ action: "created" | "advanced"; intent: AutomationIntent }>
   >([])
@@ -136,12 +146,10 @@ export function VaultAutomationsTab({
   const [name, setName] = useState("")
   const [assetId, setAssetId] = useState(assets[0]?.contractId ?? "")
   const [amountInput, setAmountInput] = useState("")
+  const [totalBudgetInput, setTotalBudgetInput] = useState("")
   const [recipient, setRecipient] = useState("")
   const [intervalPreset, setIntervalPreset] = useState<string>("604800")
   const [customInterval, setCustomInterval] = useState("604800")
-  const [nextRunInput, setNextRunInput] = useState(() =>
-    toLocalDateTimeInput(new Date(Date.now() + 86_400_000))
-  )
   const [createError, setCreateError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
 
@@ -158,6 +166,10 @@ export function VaultAutomationsTab({
   const parsedAmount = useMemo(
     () => parseTokenAmount(amountInput, selectedAsset?.decimals),
     [amountInput, selectedAsset?.decimals]
+  )
+  const parsedTotalBudget = useMemo(
+    () => parseTokenAmount(totalBudgetInput, selectedAsset?.decimals),
+    [totalBudgetInput, selectedAsset?.decimals]
   )
   const intervalSeconds = useMemo(() => {
     const raw =
@@ -197,6 +209,93 @@ export function VaultAutomationsTab({
       members.find((member) => member.address === memberAddress)?.name,
     [members]
   )
+
+  const refreshActiveGrants = useCallback(async () => {
+    setGrantsLoading(true)
+    setGrantError(null)
+    try {
+      setActiveGrants(await fetchTreasuryAutomations(contractId))
+    } catch (caught) {
+      setGrantError(
+        caught instanceof Error
+          ? caught.message
+          : "Unable to load on-chain automations."
+      )
+    } finally {
+      setGrantsLoading(false)
+    }
+  }, [contractId])
+
+  useEffect(() => {
+    void refreshActiveGrants()
+  }, [refreshActiveGrants])
+
+  async function handleExecuteGrant(automationId: number) {
+    setGrantActionId(automationId)
+    setGrantError(null)
+    try {
+      const client = createTreasuryClient({
+        contractId,
+        publicKey: address,
+        signTransaction,
+      })
+      const transaction = await client.execute_automation({
+        automation_id: automationId,
+      })
+      if (transaction.result.isErr()) {
+        throw new Error(formatTreasuryError(transaction.result.unwrapErr()))
+      }
+      const sent = await transaction.signAndSend()
+      if (sent.result.isErr()) {
+        throw new Error(formatTreasuryError(sent.result.unwrapErr()))
+      }
+      await refreshActiveGrants()
+    } catch (caught) {
+      setGrantError(
+        caught instanceof Error
+          ? caught.message
+          : "Unable to execute the on-chain automation."
+      )
+    } finally {
+      setGrantActionId(null)
+    }
+  }
+
+  async function handleCancelGrant(automationId: number) {
+    if (!address) {
+      setGrantError("Connect the member wallet that created this grant.")
+      return
+    }
+    setGrantActionId(automationId)
+    setGrantError(null)
+    try {
+      const client = createTreasuryClient({
+        contractId,
+        publicKey: address,
+        signTransaction,
+      })
+      const transaction = await client.cancel_automation({
+        member: address,
+        automation_id: automationId,
+      })
+      if (transaction.result.isErr()) {
+        throw new Error(formatTreasuryError(transaction.result.unwrapErr()))
+      }
+      const sent = await transaction.signAndSend()
+      if (sent.result.isErr()) {
+        throw new Error(formatTreasuryError(sent.result.unwrapErr()))
+      }
+      await refreshActiveGrants()
+    } catch (caught) {
+      setGrantError(
+        caught instanceof Error
+          ? caught.message
+          : "Unable to cancel the on-chain automation."
+      )
+    } finally {
+      setGrantActionId(null)
+    }
+  }
 
   const loadDue = useCallback(async (key: string) => {
     const items = await fetchDueAutomations(key)
@@ -259,7 +358,6 @@ export function VaultAutomationsTab({
 
   function openCreateDialog() {
     setCreateError(null)
-    setNextRunInput(toLocalDateTimeInput(new Date(Date.now() + 3_600_000)))
     setCreateOpen(true)
   }
 
@@ -267,10 +365,6 @@ export function VaultAutomationsTab({
     event.preventDefault()
     setCreateError(null)
 
-    if (!operatorKey) {
-      setCreateError("Unlock the operator API key first.")
-      return
-    }
     if (!address) {
       setCreateError("Connect an on-chain vault member wallet first.")
       return
@@ -296,6 +390,10 @@ export function VaultAutomationsTab({
       )
       return
     }
+    if (!parsedTotalBudget || parsedTotalBudget < parsedAmount) {
+      setCreateError("Enter a total budget at least equal to the amount per run.")
+      return
+    }
     const trimmedRecipient = recipient.trim()
     if (!isValidStellarAccount(trimmedRecipient)) {
       setCreateError("Enter a valid Stellar recipient address (G...).")
@@ -307,37 +405,63 @@ export function VaultAutomationsTab({
       intervalSeconds > MAX_INTERVAL_SECONDS
     ) {
       setCreateError(
-        "Interval must be a whole number between 3,600 seconds (1 hour) and 31,536,000 seconds (1 year)."
+        "Interval must be a whole number between 60 seconds (1 minute) and 31,536,000 seconds (1 year)."
       )
       return
     }
-    const parsedNextRun = new Date(nextRunInput)
-    if (Number.isNaN(parsedNextRun.getTime())) {
-      setCreateError("Enter a valid next run date and time.")
-      return
-    }
-
     setCreating(true)
     try {
-      const created = await createAutomationIntent(operatorKey, {
+      const client = createTreasuryClient({
         contractId,
-        name: trimmedName,
-        token: selectedAsset.contractId,
-        recipient: trimmedRecipient,
-        amount: parsedAmount.toString(),
-        intervalSeconds,
-        nextRunAt: parsedNextRun.toISOString(),
-        createdBy: address,
+        publicKey: address,
+        signTransaction,
       })
-      setSessionUpdates((current) => [
-        { action: "created", intent: created },
-        ...current,
-      ])
+      const transaction = await client.create_automation({
+        member: address,
+        token: selectedAsset.contractId,
+        to: trimmedRecipient,
+        amount_per_run: parsedAmount,
+        total_amount: parsedTotalBudget,
+        interval_seconds: BigInt(intervalSeconds),
+      })
+      if (transaction.result.isErr()) {
+        throw new Error(formatTreasuryError(transaction.result.unwrapErr()))
+      }
+
+      const sent = await transaction.signAndSend()
+      if (sent.result.isErr()) {
+        throw new Error(formatTreasuryError(sent.result.unwrapErr()))
+      }
+
+      const automationId = sent.result.unwrap()
+      await refreshActiveGrants()
+
+      if (operatorKey) {
+        try {
+          const created = await createAutomationIntent(operatorKey, {
+            contractId,
+            name: trimmedName,
+            token: selectedAsset.contractId,
+            recipient: trimmedRecipient,
+            amount: parsedAmount.toString(),
+            intervalSeconds,
+            nextRunAt: new Date(Date.now() + intervalSeconds * 1000).toISOString(),
+            createdBy: address,
+          })
+          setSessionUpdates((current) => [
+            { action: "created", intent: { ...created, id: `${automationId}:${created.id}` } },
+            ...current,
+          ])
+        } catch {
+          // The on-chain grant is authoritative; registry metadata is optional.
+        }
+      }
       setCreateOpen(false)
       setName("")
       setAmountInput("")
+      setTotalBudgetInput("")
       setRecipient("")
-      await loadDue(operatorKey)
+      if (operatorKey) await loadDue(operatorKey)
     } catch (caught) {
       setCreateError(
         caught instanceof Error
@@ -405,13 +529,104 @@ export function VaultAutomationsTab({
       <div className="flex items-start gap-2.5 rounded-xl border border-border bg-info-container px-4 py-3 text-xs leading-relaxed text-on-info-container">
         <Info className="mt-0.5 size-4 shrink-0" />
         <p>
-          Recurring withdrawal intents are coordinated through the backend
-          operator API (<span className="font-mono">x-automation-api-key</span>
-          ). The backend does not sign or submit Soroban transactions. After
-          advancing a due intent, a vault member proposes the withdrawal with
-          their wallet—the contract policy cap and {threshold}-of-
-          {onChainMembers.length} approval threshold remain enforced.
+          New grants are authorized by the connected member wallet and stored
+          on-chain. Anyone can submit the permissionless keeper action at the
+          due time; the contract enforces cadence, balance, remaining budget,
+          and the {threshold}-of-{onChainMembers.length} vault policy.
         </p>
+      </div>
+
+      <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-heading text-base font-bold text-foreground">
+              Active On-Chain Grants
+            </h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Finite, wallet-authorized recurring withdrawal permissions.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void refreshActiveGrants()}
+            disabled={grantsLoading}
+            className="h-8 rounded-lg bg-card px-3 text-xs font-semibold"
+          >
+            <RefreshCw className={grantsLoading ? "size-3.5 animate-spin" : "size-3.5"} />
+            Refresh
+          </Button>
+        </div>
+
+        {grantError && (
+          <Alert variant="destructive" className="mt-3">
+            <AlertTitle>Automation error</AlertTitle>
+            <AlertDescription>{grantError}</AlertDescription>
+          </Alert>
+        )}
+
+        {activeGrants.length === 0 ? (
+          <p className="mt-4 text-xs text-muted-foreground">
+            {grantsLoading ? "Loading on-chain grants..." : "No on-chain grants have been created."}
+          </p>
+        ) : (
+          <div className="mt-4 divide-y divide-border rounded-lg border border-border">
+            {activeGrants.map((grant) => {
+              const asset = findAsset(grant.token)
+              const decimals = asset?.decimals ?? STELLAR_DECIMALS
+              const dueAt = new Date(Number(grant.next_run_at) * 1000)
+              const busy = grantActionId === grant.id
+              return (
+                <div key={grant.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                      Grant #{grant.id}
+                      <Badge className="h-5 rounded-md border-transparent bg-surface-container px-2 text-[11px]">
+                        {grant.enabled ? "Enabled" : "Disabled"}
+                      </Badge>
+                    </div>
+                    <div className="mt-1 text-xs text-muted-foreground">
+                      {formatTokenAmount(grant.amount_per_run, decimals)} {asset?.code ?? "TOKEN"} per run ·
+                      {" "}{formatTokenAmount(grant.remaining_amount, decimals)} remaining ·
+                      {" "}{formatIntervalSeconds(Number(grant.interval_seconds))}
+                    </div>
+                    <div className="mt-1 font-mono text-[11px] text-muted-foreground">
+                      To {formatAddress(grant.to, 6, 4)} · Due {dueAt.toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 gap-2">
+                    {grant.enabled && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void handleExecuteGrant(grant.id)}
+                        disabled={busy}
+                        className="h-8 rounded-lg px-3 text-xs font-semibold"
+                      >
+                        {busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <FastForward className="size-3.5" />}
+                        Execute
+                      </Button>
+                    )}
+                    {grant.enabled && grant.created_by === address && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void handleCancelGrant(grant.id)}
+                        disabled={busy}
+                        className="h-8 rounded-lg px-3 text-xs font-semibold"
+                      >
+                        Cancel
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
       </div>
 
       {/* Operator session bar */}
@@ -562,7 +777,6 @@ export function VaultAutomationsTab({
               type="button"
               size="sm"
               onClick={openCreateDialog}
-              disabled={!operatorKey}
               className="h-8 rounded-lg px-3.5 text-xs font-semibold"
             >
               <Plus className="size-3.5" />
@@ -946,6 +1160,24 @@ export function VaultAutomationsTab({
               </div>
             </div>
 
+            <div className="space-y-1.5">
+              <Label htmlFor="auto-budget">Finite total budget</Label>
+              <Input
+                id="auto-budget"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="0.00"
+                value={totalBudgetInput}
+                onChange={(event) => setTotalBudgetInput(event.target.value)}
+                className="tabular-nums"
+                disabled={creating}
+              />
+              <p className="text-xs text-muted-foreground">
+                The grant stops when this remaining budget reaches zero.
+              </p>
+            </div>
+
             {exceedsPolicyCap && maxWithdrawalAmount !== null && selectedAsset && (
               <div className="flex items-start gap-2 rounded-lg bg-warning-container px-3 py-2 text-xs text-on-warning-container">
                 <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
@@ -975,7 +1207,7 @@ export function VaultAutomationsTab({
               />
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
               <div className="space-y-1.5">
                 <Label htmlFor="auto-interval">Cadence</Label>
                 <select
@@ -998,23 +1230,12 @@ export function VaultAutomationsTab({
                   <option value="custom">Custom (seconds)</option>
                 </select>
               </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="auto-next-run">First / next run</Label>
-                <Input
-                  id="auto-next-run"
-                  type="datetime-local"
-                  value={nextRunInput}
-                  onChange={(event) => setNextRunInput(event.target.value)}
-                  disabled={creating}
-                />
-              </div>
             </div>
 
             {intervalPreset === "custom" && (
               <div className="space-y-1.5">
                 <Label htmlFor="auto-custom-interval">
-                  Interval seconds (3,600 – 31,536,000)
+                  Interval seconds (60 – 31,536,000)
                 </Label>
                 <Input
                   id="auto-custom-interval"
