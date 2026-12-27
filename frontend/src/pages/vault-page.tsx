@@ -31,6 +31,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   fetchTreasuryBalance,
+  fetchTreasuryAutomationProposals,
   fetchTreasuryProposals,
   formatAddress,
   formatTokenAmount,
@@ -80,7 +81,7 @@ export function VaultPage() {
       })
       const nextSnapshots = await Promise.all(
         records.map(async (vault) => {
-          const [usdcBalance, xlmBalance, eurcBalance, proposals] = await Promise.all([
+          const [usdcBalance, xlmBalance, eurcBalance, proposals, automationProposals] = await Promise.all([
             stablecoin
               ? fetchTreasuryBalance(vault.contract_id, stablecoin.contractId)
               : Promise.resolve(0n),
@@ -91,6 +92,7 @@ export function VaultPage() {
               ? fetchTreasuryBalance(vault.contract_id, euroAsset.contractId)
               : Promise.resolve(0n),
             fetchTreasuryProposals(vault.contract_id),
+            fetchTreasuryAutomationProposals(vault.contract_id),
           ])
           return [
             vault.contract_id,
@@ -100,6 +102,8 @@ export function VaultPage() {
               eurcBalance,
               pendingProposals: proposals.filter(
                 (proposal) => !proposal.executed
+              ).length + automationProposals.filter(
+                (proposal) => proposal.automation_id == null
               ).length,
             },
           ] as const

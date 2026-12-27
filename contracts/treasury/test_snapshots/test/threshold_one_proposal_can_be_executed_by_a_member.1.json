@@ -442,6 +442,18 @@
                       "key": {
                         "vec": [
                           {
+                            "symbol": "AutomationProposalCount"
+                          }
+                        ]
+                      },
+                      "val": {
+                        "u32": 0
+                      }
+                    },
+                    {
+                      "key": {
+                        "vec": [
+                          {
                             "symbol": "MaxWithdrawalAmount"
                           }
                         ]

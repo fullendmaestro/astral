@@ -21,6 +21,8 @@ enum DataKey {
     MaxWithdrawalAmount,
     AutomationCount,
     Automation(u32),
+    AutomationProposalCount,
+    AutomationProposal(u32),
 }
 
 #[contracttype]
@@ -45,6 +47,20 @@ pub struct WithdrawalAutomation {
     pub interval_seconds: u64,
     pub next_run_at: u64,
     pub enabled: bool,
+    pub created_by: Address,
+}
+
+#[contracttype]
+#[derive(Clone)]
+pub struct AutomationProposal {
+    pub id: u32,
+    pub token: Address,
+    pub to: Address,
+    pub amount_per_run: i128,
+    pub total_amount: i128,
+    pub interval_seconds: u64,
+    pub approvals: Vec<Address>,
+    pub automation_id: Option<u32>,
     pub created_by: Address,
 }
 
@@ -126,6 +142,31 @@ pub struct TreasuryContract;
 
 #[contractimpl]
 impl TreasuryContract {
+    fn threshold(env: &Env) -> u32 {
+        env.storage().instance().get(&DataKey::Threshold)
+            .expect("treasury threshold must be initialized")
+    }
+
+    fn activate_automation(env: &Env, proposal: &AutomationProposal) -> u32 {
+        let id: u32 = env.storage().instance().get(&DataKey::AutomationCount)
+            .expect("automation counter must be initialized");
+        let next_id = id.checked_add(1).expect("automation ID overflow");
+        let automation = WithdrawalAutomation {
+            id,
+            token: proposal.token.clone(),
+            to: proposal.to.clone(),
+            amount_per_run: proposal.amount_per_run,
+            remaining_amount: proposal.total_amount,
+            interval_seconds: proposal.interval_seconds,
+            next_run_at: env.ledger().timestamp().saturating_add(proposal.interval_seconds),
+            enabled: true,
+            created_by: proposal.created_by.clone(),
+        };
+        Self::set_automation(env, &automation);
+        env.storage().instance().set(&DataKey::AutomationCount, &next_id);
+        id
+    }
+
     pub fn __constructor(
         env: Env,
         members: Vec<Address>,
@@ -165,6 +206,7 @@ impl TreasuryContract {
             .instance()
             .set(&DataKey::MaxWithdrawalAmount, &i128::MAX);
         env.storage().instance().set(&DataKey::AutomationCount, &0_u32);
+        env.storage().instance().set(&DataKey::AutomationProposalCount, &0_u32);
         Ok(())
     }
 
@@ -406,8 +448,8 @@ impl TreasuryContract {
         Self::proposal(&env, proposal_id)
     }
 
-    /// A member preapproves an exact recurring transfer with a finite total budget.
-    pub fn create_automation(
+    /// Propose a recurring transfer. It activates when the vault threshold approves it.
+    pub fn propose_automation(
         env: Env,
         member: Address,
         token: Address,
@@ -425,23 +467,67 @@ impl TreasuryContract {
         if amount_per_run > Self::max_withdrawal_amount(&env) {
             return Err(TreasuryError::ExceedsPolicyLimit);
         }
-        let id: u32 = env.storage().instance().get(&DataKey::AutomationCount)
-            .expect("automation counter must be initialized");
+        let id: u32 = env.storage().instance().get(&DataKey::AutomationProposalCount)
+            .expect("automation proposal counter must be initialized");
         let next_id = id.checked_add(1).expect("automation ID overflow");
-        let automation = WithdrawalAutomation {
+        let mut proposal = AutomationProposal {
             id,
             token,
             to,
             amount_per_run,
-            remaining_amount: total_amount,
+            total_amount,
             interval_seconds,
-            next_run_at: env.ledger().timestamp().saturating_add(interval_seconds),
-            enabled: true,
+            approvals: Vec::from_array(&env, [member.clone()]),
+            automation_id: None,
             created_by: member,
         };
-        Self::set_automation(&env, &automation);
-        env.storage().instance().set(&DataKey::AutomationCount, &next_id);
+        if proposal.approvals.len() >= Self::threshold(&env) {
+            proposal.automation_id = Some(Self::activate_automation(&env, &proposal));
+        }
+        Self::set_automation_proposal(&env, &proposal);
+        env.storage().instance().set(&DataKey::AutomationProposalCount, &next_id);
         Ok(id)
+    }
+
+    pub fn approve_automation(
+        env: Env,
+        member: Address,
+        proposal_id: u32,
+    ) -> Result<Option<u32>, TreasuryError> {
+        Self::bump_instance_ttl(&env);
+        Self::require_member(&env, &member)?;
+        member.require_auth();
+        let mut proposal = Self::automation_proposal(&env, proposal_id)?;
+        if proposal.automation_id.is_some() {
+            return Err(TreasuryError::AlreadyExecuted);
+        }
+        if proposal.approvals.contains(&member) {
+            return Err(TreasuryError::AlreadyApproved);
+        }
+        proposal.approvals.push_back(member);
+        let activated = if proposal.approvals.len() >= Self::threshold(&env) {
+            let id = Self::activate_automation(&env, &proposal);
+            proposal.automation_id = Some(id);
+            Some(id)
+        } else {
+            None
+        };
+        Self::set_automation_proposal(&env, &proposal);
+        Ok(activated)
+    }
+
+    pub fn get_automation_proposal(
+        env: Env,
+        proposal_id: u32,
+    ) -> Result<AutomationProposal, TreasuryError> {
+        Self::bump_instance_ttl(&env);
+        Self::automation_proposal(&env, proposal_id)
+    }
+
+    pub fn get_automation_proposal_count(env: Env) -> u32 {
+        Self::bump_instance_ttl(&env);
+        env.storage().instance().get(&DataKey::AutomationProposalCount)
+            .expect("automation proposal counter must be initialized")
     }
 
     pub fn get_automation(env: Env, automation_id: u32) -> Result<WithdrawalAutomation, TreasuryError> {
@@ -453,6 +539,20 @@ impl TreasuryContract {
         Self::bump_instance_ttl(&env);
         env.storage().instance().get(&DataKey::AutomationCount)
             .expect("automation counter must be initialized")
+    }
+
+    pub fn is_automation_enabled(env: Env, automation_id: u32) -> bool {
+        Self::bump_instance_ttl(&env);
+        Self::automation(&env, automation_id)
+            .map(|automation| automation.enabled)
+            .unwrap_or(false)
+    }
+
+    pub fn get_automation_next_run_at(env: Env, automation_id: u32) -> u64 {
+        Self::bump_instance_ttl(&env);
+        Self::automation(&env, automation_id)
+            .map(|automation| automation.next_run_at)
+            .unwrap_or(0)
     }
 
     /// Permissionless keeper entrypoint; the stored grant is the authorization.
@@ -553,6 +653,20 @@ impl TreasuryContract {
     fn set_automation(env: &Env, automation: &WithdrawalAutomation) {
         let key = DataKey::Automation(automation.id);
         env.storage().persistent().set(&key, automation);
+        Self::bump_persistent_ttl(env, &key);
+    }
+
+    fn automation_proposal(env: &Env, proposal_id: u32) -> Result<AutomationProposal, TreasuryError> {
+        let key = DataKey::AutomationProposal(proposal_id);
+        let proposal = env.storage().persistent().get(&key)
+            .ok_or(TreasuryError::AutomationNotFound)?;
+        Self::bump_persistent_ttl(env, &key);
+        Ok(proposal)
+    }
+
+    fn set_automation_proposal(env: &Env, proposal: &AutomationProposal) {
+        let key = DataKey::AutomationProposal(proposal.id);
+        env.storage().persistent().set(&key, proposal);
         Self::bump_persistent_ttl(env, &key);
     }
 

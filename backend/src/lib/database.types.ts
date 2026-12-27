@@ -19,6 +19,7 @@ export type WithdrawalAutomationRow = {
   id: string;
   network: "testnet" | "mainnet";
   contract_id: string;
+  automation_id: number | null;
   name: string;
   token: string;
   recipient: string;

@@ -7,6 +7,7 @@ import { getSupabaseAdminClient, getSupabaseClient } from "../lib/supabase.ts";
 
 const CreateAutomationSchema = z.object({
   contractId: z.string().refine(StrKey.isValidContract),
+  automationId: z.number().int().nonnegative(),
   name: z.string().trim().min(1).max(80),
   token: z.string().refine(StrKey.isValidContract),
   recipient: z.string().refine(StrKey.isValidEd25519PublicKey),
@@ -78,6 +79,7 @@ automationRouter.post("/", async (request, response) => {
     .insert({
       network: config.network,
       contract_id: input.contractId,
+      automation_id: input.automationId,
       name: input.name,
       token: input.token,
       recipient: input.recipient,

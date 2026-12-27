@@ -214,7 +214,8 @@ export function VaultAutomationsTab({
     setGrantsLoading(true)
     setGrantError(null)
     try {
-      setActiveGrants(await fetchTreasuryAutomations(contractId))
+      const grants = await fetchTreasuryAutomations(contractId)
+      setActiveGrants(grants)
     } catch (caught) {
       setGrantError(
         caught instanceof Error
@@ -416,7 +417,7 @@ export function VaultAutomationsTab({
         publicKey: address,
         signTransaction,
       })
-      const transaction = await client.create_automation({
+      const transaction = await client.propose_automation({
         member: address,
         token: selectedAsset.contractId,
         to: trimmedRecipient,
@@ -433,29 +434,29 @@ export function VaultAutomationsTab({
         throw new Error(formatTreasuryError(sent.result.unwrapErr()))
       }
 
-      const automationId = sent.result.unwrap()
-      await refreshActiveGrants()
-
-      if (operatorKey) {
+      const proposalId = sent.result.unwrap()
+      const proposal = (await client.get_automation_proposal({ proposal_id: proposalId })).result.unwrap()
+      if (proposal.automation_id !== null && proposal.automation_id !== undefined) {
         try {
-          const created = await createAutomationIntent(operatorKey, {
-            contractId,
-            name: trimmedName,
-            token: selectedAsset.contractId,
-            recipient: trimmedRecipient,
-            amount: parsedAmount.toString(),
-            intervalSeconds,
-            nextRunAt: new Date(Date.now() + intervalSeconds * 1000).toISOString(),
-            createdBy: address,
-          })
-          setSessionUpdates((current) => [
-            { action: "created", intent: { ...created, id: `${automationId}:${created.id}` } },
-            ...current,
-          ])
+          if (operatorKey) {
+            const grant = (await client.get_automation({ automation_id: proposal.automation_id })).result.unwrap()
+            await createAutomationIntent(operatorKey, {
+              contractId,
+              automationId: proposal.automation_id,
+              name: trimmedName,
+              token: proposal.token,
+              recipient: proposal.to,
+              amount: proposal.amount_per_run.toString(),
+              intervalSeconds: Number(proposal.interval_seconds),
+              nextRunAt: new Date(Number(grant.next_run_at) * 1000).toISOString(),
+              createdBy: proposal.created_by,
+            })
+          }
         } catch {
-          // The on-chain grant is authoritative; registry metadata is optional.
+          // On-chain approval is authoritative; registry metadata is optional.
         }
       }
+      await refreshActiveGrants()
       setCreateOpen(false)
       setName("")
       setAmountInput("")
@@ -529,10 +530,10 @@ export function VaultAutomationsTab({
       <div className="flex items-start gap-2.5 rounded-xl border border-border bg-info-container px-4 py-3 text-xs leading-relaxed text-on-info-container">
         <Info className="mt-0.5 size-4 shrink-0" />
         <p>
-          New grants are authorized by the connected member wallet and stored
-          on-chain. Anyone can submit the permissionless keeper action at the
-          due time; the contract enforces cadence, balance, remaining budget,
-          and the {threshold}-of-{onChainMembers.length} vault policy.
+          New grants require the connected member's proposal and the vault's
+          {threshold}-of-{onChainMembers.length} approval quorum. Anyone can
+          submit the permissionless keeper action when a grant is due; the
+          contract enforces cadence, balance, and remaining budget.
         </p>
       </div>
 

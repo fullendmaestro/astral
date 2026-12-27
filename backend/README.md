@@ -21,11 +21,11 @@ factory event, transaction result, and deployed member set and threshold.
 `SUPABASE_SECRET_KEY` is used only by this API for verified inserts. Never put
 the secret key in the frontend or commit `.env`.
 
-## Apply the registry migration
+## Apply the Supabase migrations
 
 The vault registry and recurring intent schemas with public-read-only RLS are
 in `supabase/migrations/`. Link this directory to the Supabase project and
-apply both migrations using the Supabase CLI and the project's database
+apply all migrations using the Supabase CLI and the project's database
 password:
 
 ```sh
@@ -33,8 +33,8 @@ pnpm dlx supabase link --project-ref <project-ref>
 pnpm dlx supabase db push
 ```
 
-The migration must be applied before the vault registry endpoint can serve
-vault records.
+The migrations must be applied before the vault registry and automation
+endpoints can serve records.
 
 ## Run locally
 
@@ -58,11 +58,13 @@ policy transactions.
 
 ## Recurring withdrawal automations
 
-Set a private `AUTOMATION_API_KEY` in the backend environment. `POST
+Set a private `AUTOMATION_API_KEY` and `AUTOMATION_KEEPER_IDENTITY` in the
+backend environment. The identity names an account stored in the local Stellar
+CLI key store and must have enough native XLM to pay fees. `POST
 /api/automations` requires the matching `x-automation-api-key` header and
 accepts `contractId`, `name`, `token`, `recipient`, integer-string `amount`,
 `intervalSeconds` (one minute through one year; one-minute cadence is intended
-for Testnet testing), `nextRunAt` (ISO timestamp), and
+for Testnet testing), `nextRunAt` (ISO timestamp), on-chain `automationId`, and
 `createdBy`. The API checks that the registered vault exists and `createdBy` is
 an on-chain member. `GET /api/automations/due` uses the same header and returns
 enabled intents whose `next_run_at` has arrived.
@@ -72,20 +74,21 @@ After handling a due item, `POST /api/automations/:id/advance` with
 requires the same API key and only updates enabled records on the configured
 network.
 
-The database endpoint remains a scheduling and display registry; it does not
-authorize or execute transfers. Autonomous transfers must first be authorized
-on-chain by a vault member through `create_automation`, which fixes the token,
-recipient, amount per run, interval, and finite total budget. The member signs
-that transaction with their wallet. The contract enforces the existing
-per-withdrawal cap and will not transfer beyond the remaining budget.
-
-At each due time, any keeper can submit `execute_automation(automation_id)`.
-The keeper does not need vault-member authorization because the contract
-checks the member-approved grant and timing itself. An automation stops when
-its budget is exhausted, and its creator can call `cancel_automation` at any
-time. A cron or keeper service is still needed to submit the due transactions;
-Soroban contracts cannot wake themselves up when wall-clock time passes. Keep
-the API key private and rotate it through the deployment environment.
+The backend checks registered vaults every 15 seconds and submits
+`execute_automation(automationId)` when an on-chain grant is due by ledger time.
+Vaults whose contract does not expose automation methods are skipped. The
+on-chain grant is authoritative:
+`propose_automation` starts with the proposer's approval, and
+`approve_automation` activates the grant once the vault threshold is reached.
+The proposal fixes the token, recipient, amount per run, interval, and finite
+budget. The keeper is not a vault member and needs no member authorization to
+execute; the contract checks grant state and timing.
+Each successful execution advances the registry schedule. The contract stops
+transfers when the budget is exhausted, and the creator can cancel at any time.
+Keep the API key private. An API-created metadata row without an
+on-chain ID will not be linked to a grant in the due feed. The keeper scans
+registered vaults and on-chain grant IDs directly, so registry metadata is not
+required for scheduled execution.
 
 Build the TypeScript backend with `pnpm build`; use `pnpm start` to run the
 compiled server.

@@ -107,6 +107,18 @@ fn non_members_cannot_propose_or_approve_withdrawals() {
         client.try_approve_withdrawal(&outsider, &proposal_id),
         Err(Ok(TreasuryError::NotMember))
     );
+    let automation_proposal_id = client.propose_automation(
+        &members.get(0).unwrap(),
+        &token,
+        &user,
+        &1,
+        &10,
+        &3600,
+    );
+    assert_eq!(
+        client.try_approve_automation(&outsider, &automation_proposal_id),
+        Err(Ok(TreasuryError::NotMember))
+    );
 }
 
 #[test]
@@ -184,7 +196,7 @@ fn recurring_automation_executes_with_a_finite_budget_and_can_be_cancelled() {
     let client = TreasuryContractClient::new(&env, &contract_id);
     StellarAssetClient::new(&env, &token).mint(&contract_id, &250);
 
-    let automation_id = client.create_automation(
+    let proposal_id = client.propose_automation(
         &members.get(0).unwrap(),
         &token,
         &recipient,
@@ -192,6 +204,12 @@ fn recurring_automation_executes_with_a_finite_budget_and_can_be_cancelled() {
         &250,
         &3600,
     );
+    assert_eq!(client.get_automation_count(), 0);
+    let pending = client.get_automation_proposal(&proposal_id);
+    assert_eq!(pending.approvals.len(), 1);
+    assert_eq!(pending.automation_id, None);
+    let automation_id = client.approve_automation(&members.get(1).unwrap(), &proposal_id).unwrap();
+    assert_eq!(client.get_automation_count(), 1);
     assert_eq!(client.get_automation_count(), 1);
     assert_eq!(
         client.try_execute_automation(&automation_id),
@@ -199,6 +217,7 @@ fn recurring_automation_executes_with_a_finite_budget_and_can_be_cancelled() {
     );
 
     env.ledger().with_mut(|ledger| ledger.timestamp += 3600);
+    env.mock_auths(&[]);
     assert!(client.execute_automation(&automation_id));
     assert_eq!(client.get_balance(&token), 150);
     assert_eq!(
@@ -221,7 +240,7 @@ fn recurring_automation_rechecks_the_withdrawal_policy() {
     let client = TreasuryContractClient::new(&env, &contract_id);
     StellarAssetClient::new(&env, &token).mint(&contract_id, &250);
 
-    let automation_id = client.create_automation(
+    let proposal_id = client.propose_automation(
         &members.get(0).unwrap(),
         &token,
         &recipient,
@@ -229,6 +248,7 @@ fn recurring_automation_rechecks_the_withdrawal_policy() {
         &250,
         &3600,
     );
+    let automation_id = client.approve_automation(&members.get(1).unwrap(), &proposal_id).unwrap();
     client.set_max_withdrawal_amount(&members.get(0).unwrap(), &50);
     env.ledger().with_mut(|ledger| ledger.timestamp += 3600);
 

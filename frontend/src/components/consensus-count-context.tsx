@@ -8,7 +8,10 @@ import {
   type ReactNode,
 } from "react"
 
-import { fetchTreasuryProposals } from "@/lib/treasury"
+import {
+  fetchTreasuryAutomationProposals,
+  fetchTreasuryProposals,
+} from "@/lib/treasury"
 import { fetchVaultRegistry } from "@/lib/vault-api"
 
 type ConsensusCountContextValue = {
@@ -38,11 +41,23 @@ export function ConsensusCountProvider({
     try {
       const vaults = await fetchVaultRegistry()
       const proposalLists = await Promise.all(
-        vaults.map((vault) => fetchTreasuryProposals(vault.contract_id))
+        vaults.map(async (vault) => {
+          const [withdrawals, automations] = await Promise.all([
+            fetchTreasuryProposals(vault.contract_id),
+            fetchTreasuryAutomationProposals(vault.contract_id),
+          ])
+          return { withdrawals, automations }
+        })
       )
-      const count = proposalLists
-        .flat()
-        .filter((proposal) => !proposal.executed).length
+      const count = proposalLists.reduce(
+        (total, proposals) =>
+          total +
+          proposals.withdrawals.filter((proposal) => !proposal.executed).length +
+          proposals.automations.filter(
+            (proposal) => proposal.automation_id == null
+          ).length,
+        0
+      )
       setPendingCountState(count)
     } catch {
       // Keep the last known count when background refresh fails.

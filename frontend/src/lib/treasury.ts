@@ -3,6 +3,7 @@ import {
   TreasuryError,
   type WithdrawalProposal,
   type WithdrawalAutomation,
+  type AutomationProposal,
 } from "@astral/treasury-contract"
 import { Networks, StrKey, rpc as StellarRpc } from "@stellar/stellar-sdk"
 import usdcAvatar from "@/assets/tokens/usdc.svg"
@@ -327,6 +328,32 @@ export async function fetchTreasuryAutomations(
   }
 
   return automations
+}
+
+export async function fetchTreasuryAutomationProposals(
+  treasuryContractId: string
+): Promise<AutomationProposal[]> {
+  const config = getTreasuryConfig()
+  let methods
+  try {
+    methods = await getRpcServer().getContractMethods(
+      treasuryContractId,
+      config.networkPassphrase
+    )
+  } catch {
+    return []
+  }
+  if (!methods.some((method) => method.name === "get_automation_proposal_count")) {
+    return []
+  }
+  const client = createTreasuryClient({ contractId: treasuryContractId })
+  const count = (await client.get_automation_proposal_count()).result
+  const proposals: AutomationProposal[] = []
+  for (let proposalId = 0; proposalId < count; proposalId += 1) {
+    const result = (await client.get_automation_proposal({ proposal_id: proposalId })).result
+    if (result.isOk()) proposals.push(result.unwrap())
+  }
+  return proposals
 }
 
 export function getTreasuryErrorMessage(code: number): string {

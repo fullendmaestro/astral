@@ -27,12 +27,15 @@ stellar contract build --package astral-treasury
 cargo test -p astral-treasury
 ```
 
-The `astral-treasury` contract implements member-based withdrawal proposals and
-approval thresholds. `astral-treasury-factory` creates vaults from a fixed
-uploaded treasury WASM hash. The current Testnet factory is
-`CDHEHYE55QWHPN5AXOKVWPJWIDMJWIUOM75A2VFZGD32CQSIFKGYLRDS`; it was deployed
-with vault WASM hash
-`c03abb5403b21839fe6d0fc6fea927258bada3990410fb123f2712adf7e2f9a2`.
+The `astral-treasury` contract uses the vault threshold for withdrawal and
+recurring automation proposals. An automation becomes an executable grant only
+after enough distinct members approve it. Once due, any account can call
+`execute_automation`; the contract enforces cadence, withdrawal policy, and its
+finite budget. `astral-treasury-factory` creates vaults from a fixed uploaded
+treasury WASM hash. The current Testnet factory is
+`CDZNK27PZK7CJDJCMRPX3DPZQINIBJ7NNUGC4GLRYT6PZU7LBPK4NWMH`, configured with
+WASM hash
+`d054b6b597324fb6b316a9be01852b6d18a531c86ab600ca84bbb6a526d88797`.
 The factory requires its creator to be a vault member; the vault constructor
 rejects empty or duplicate member sets and invalid thresholds.
 
@@ -71,9 +74,9 @@ Open [http://localhost:5173](http://localhost:5173). See the
 
 ## Run the backend
 
-Set up the Supabase URL, publishable key, server-only secret key, and deployed
-Testnet factory settings in `backend/.env` using
-[`backend/.env.example`](./backend/.env.example). Apply the registry migration
+Set up the Supabase URL, publishable key, server-only secret key, deployed
+Testnet factory settings, and `AUTOMATION_KEEPER_IDENTITY` in `backend/.env` using
+[`backend/.env.example`](./backend/.env.example). Apply the Supabase migrations
 as described in [`backend/README.md`](./backend/README.md), then start the API:
 
 ```sh
@@ -83,7 +86,9 @@ pnpm dev
 ```
 
 See the [backend README](./backend/README.md) for Supabase configuration and
-API details.
+API details. The keeper identity must exist in the server's Stellar CLI key
+store and hold enough XLM for transaction fees. The backend checks registered
+vaults for due on-chain grants every 15 seconds.
 
 To check or build the frontend, run these from `frontend/`:
 

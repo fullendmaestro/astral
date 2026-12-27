@@ -137,6 +137,7 @@ export async function createAutomationIntent(
   apiKey: string,
   input: {
     contractId: string
+    automationId: number
     name: string
     token: string
     recipient: string

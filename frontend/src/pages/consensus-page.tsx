@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/dialog"
 import {
   createTreasuryClient,
+  fetchTreasuryAutomationProposals,
   fetchTreasuryProposals,
   formatAddress,
   formatTokenAmount,
@@ -40,7 +41,7 @@ import {
 } from "@/lib/treasury"
 import { fetchVaultRegistry, type VaultRecord } from "@/lib/vault-api"
 import { cn } from "@/lib/utils"
-import type { WithdrawalProposal } from "@astral/treasury-contract"
+import type { AutomationProposal, WithdrawalProposal } from "@astral/treasury-contract"
 
 type ProposalRecord = {
   vault: VaultRecord
@@ -48,10 +49,20 @@ type ProposalRecord = {
   threshold: number
 }
 
+type AutomationProposalRecord = {
+  vault: VaultRecord
+  proposal: AutomationProposal
+  threshold: number
+}
+
 type QueueTab = "queue" | "history"
 
 function recordKey(record: ProposalRecord): string {
   return `${record.vault.contract_id}:${record.proposal.id}`
+}
+
+function automationRecordKey(record: AutomationProposalRecord): string {
+  return `${record.vault.contract_id}:automation:${record.proposal.id}`
 }
 
 export function ConsensusPage() {
@@ -64,6 +75,7 @@ export function ConsensusPage() {
 
   const [vaults, setVaults] = useState<VaultRecord[]>([])
   const [records, setRecords] = useState<ProposalRecord[]>([])
+  const [automationRecords, setAutomationRecords] = useState<AutomationProposalRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -81,23 +93,37 @@ export function ConsensusPage() {
       const nextRecords = await Promise.all(
         registryVaults.map(async (vault) => {
           const client = createTreasuryClient({ contractId: vault.contract_id })
-          const [threshold, proposals] = await Promise.all([
+          const [threshold, proposals, automationProposals] = await Promise.all([
             client.get_threshold(),
             fetchTreasuryProposals(vault.contract_id),
+            fetchTreasuryAutomationProposals(vault.contract_id),
           ])
-          return proposals.map((proposal) => ({
-            vault,
-            proposal,
-            threshold: threshold.result,
-          }))
+          return {
+            withdrawals: proposals.map((proposal) => ({
+              vault,
+              proposal,
+              threshold: threshold.result,
+            })),
+            automations: automationProposals.map((proposal) => ({
+              vault,
+              proposal,
+              threshold: threshold.result,
+            })),
+          }
         })
       )
-      const flattened = nextRecords
-        .flat()
+      const flattened = nextRecords.flatMap((records) => records.withdrawals)
+        .sort((left, right) => right.proposal.id - left.proposal.id)
+      const flattenedAutomations = nextRecords
+        .flatMap((records) => records.automations)
         .sort((left, right) => right.proposal.id - left.proposal.id)
       setRecords(flattened)
+      setAutomationRecords(flattenedAutomations)
       const nextPending = flattened.filter((r) => !r.proposal.executed)
-      setPendingCount(nextPending.length)
+      const pendingAutomations = flattenedAutomations.filter(
+        (record) => record.proposal.automation_id == null
+      )
+      setPendingCount(nextPending.length + pendingAutomations.length)
       setExpandedKey((current) => {
         if (current && flattened.some((r) => recordKey(r) === current)) {
           return current
@@ -184,7 +210,8 @@ export function ConsensusPage() {
             : item
         )
         setPendingCount(
-          updated.filter((item) => !item.proposal.executed).length
+          updated.filter((item) => !item.proposal.executed).length +
+            pendingAutomations.length
         )
         return updated
       })
@@ -232,7 +259,8 @@ export function ConsensusPage() {
             : item
         )
         setPendingCount(
-          updated.filter((item) => !item.proposal.executed).length
+          updated.filter((item) => !item.proposal.executed).length +
+            pendingAutomations.length
         )
         return updated
       })
@@ -243,7 +271,48 @@ export function ConsensusPage() {
     }
   }
 
+  async function approveAutomation(record: AutomationProposalRecord) {
+    if (!address) {
+      await authModal()
+      return
+    }
+    const key = automationRecordKey(record)
+    setBusyId(key)
+    setActionError(null)
+    setLastTxHash(null)
+    try {
+      const client = createTreasuryClient({
+        contractId: record.vault.contract_id,
+        publicKey: address,
+        signTransaction,
+      })
+      const transaction = await client.approve_automation({
+        member: address,
+        proposal_id: record.proposal.id,
+      })
+      if (transaction.result.isErr()) {
+        throw new Error(formatTreasuryError(transaction.result.unwrapErr()))
+      }
+      const sent = await transaction.signAndSend()
+      if (sent.sendTransactionResponse?.hash) {
+        setLastTxHash(sent.sendTransactionResponse.hash)
+      }
+      if (sent.result.isErr()) {
+        throw new Error(formatTreasuryError(sent.result.unwrapErr()))
+      }
+      await load()
+    } catch (caught) {
+      setActionError(formatTreasuryError(caught))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   const pending = records.filter((record) => !record.proposal.executed)
+  const pendingAutomations = automationRecords.filter(
+    (record) => record.proposal.automation_id == null
+  )
+  const totalPending = pending.length + pendingAutomations.length
   const history = records.filter((record) => record.proposal.executed)
   const visibleRecords = tab === "queue" ? pending : history
   const networkLabel =
@@ -258,7 +327,7 @@ export function ConsensusPage() {
             Consensus
           </h1>
           <p className="mt-1 text-[13px] text-muted-foreground">
-            Collaborative Financial Decisions · {pending.length} pending on{" "}
+            Collaborative Financial Decisions · {totalPending} pending on{" "}
             {networkLabel}
           </p>
         </div>
@@ -314,6 +383,93 @@ export function ConsensusPage() {
           </AlertDescription>
         </Alert>
       )}
+
+      <section className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+        <div className="border-b border-border px-5 py-4">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="font-heading text-base font-bold text-foreground">
+                Automation approvals
+              </h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Recurring grants become active after the vault quorum approves them.
+              </p>
+            </div>
+            {pendingAutomations.length > 0 && (
+              <Badge className="h-6 rounded-md border-transparent bg-warning-container px-2.5 text-xs font-semibold text-on-warning-container">
+                {pendingAutomations.length} pending
+              </Badge>
+            )}
+          </div>
+        </div>
+        {loading ? (
+          <div className="px-5 py-8 text-sm text-muted-foreground">Loading automation proposals...</div>
+        ) : pendingAutomations.length === 0 ? (
+          <div className="px-5 py-8 text-sm text-muted-foreground">
+            No automation proposals are waiting for approval.
+          </div>
+        ) : (
+          <div className="divide-y divide-border">
+            {pendingAutomations.map((record) => {
+              const { vault, proposal, threshold } = record
+              const key = automationRecordKey(record)
+              const alreadyApproved = !!address && proposal.approvals.includes(address)
+              const isMember = !!address && vault.members.some((member) => member.address === address)
+              const asset = config.assets.find((candidate) => candidate.contractId === proposal.token)
+              const decimals = asset?.decimals
+              return (
+                <div key={key} className="flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-semibold text-foreground">
+                        Automation #{proposal.id}
+                      </span>
+                      <Badge className="h-5 rounded-md border-transparent bg-warning-container px-2 text-[11px] font-semibold text-on-warning-container">
+                        {proposal.approvals.length}/{threshold} approvals
+                      </Badge>
+                      <Link to={`/vaults/${vault.contract_id}`} className="text-xs font-medium text-primary hover:underline">
+                        {vault.name}
+                      </Link>
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {formatTokenAmount(proposal.amount_per_run, decimals)} {asset?.code ?? "TOKEN"} per run · {formatTokenAmount(proposal.total_amount, decimals)} total budget · every {Number(proposal.interval_seconds).toLocaleString()} seconds
+                    </p>
+                    <p className="mt-1 font-mono text-[11px] text-muted-foreground">
+                      To {formatAddress(proposal.to, 6, 4)}
+                    </p>
+                  </div>
+                  {alreadyApproved ? (
+                    <Badge className="h-6 shrink-0 rounded-md border-transparent bg-success-container px-2.5 text-xs font-semibold text-on-success-container">
+                      <Check className="size-3" /> You approved
+                    </Badge>
+                  ) : isMember ? (
+                    <Button
+                      size="sm"
+                      onClick={() => void approveAutomation(record)}
+                      disabled={busyId !== null}
+                      className="h-8 shrink-0 rounded-lg bg-success px-4 text-xs font-semibold text-success-foreground hover:bg-success/90"
+                    >
+                      {busyId === key ? <LoaderCircle className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+                      Approve
+                    </Button>
+                  ) : address ? (
+                    <span className="text-xs font-medium text-muted-foreground">Member only</span>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void authModal().catch(() => {})}
+                      className="h-8 shrink-0 rounded-lg bg-card px-3 text-xs font-semibold"
+                    >
+                      Connect wallet
+                    </Button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </section>
 
       {/* Queue / History Tabs & Hint */}
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
