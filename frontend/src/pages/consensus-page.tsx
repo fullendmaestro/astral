@@ -23,6 +23,13 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -485,21 +492,21 @@ export function ConsensusPage() {
             Loading proposals...
           </div>
         ) : visibleRecords.length === 0 ? (
-          <div className="flex min-h-52 flex-col items-center justify-center px-6 py-10 text-center">
-            <div className="mb-3 flex size-11 items-center justify-center rounded-full bg-surface-container-low">
-              <Scale className="size-5 text-muted-foreground" />
-            </div>
-            <h2 className="font-heading text-base font-semibold">
+          <Empty className="min-h-52 rounded-none border-0 px-6 py-10">
+            <EmptyHeader>
+              <EmptyMedia variant="icon"><Scale /></EmptyMedia>
+              <EmptyTitle className="text-base">
               {tab === "queue"
                 ? "No pending approvals"
                 : "No completed proposals yet"}
-            </h2>
-            <p className="mt-1 max-w-md text-sm text-muted-foreground">
+              </EmptyTitle>
+              <EmptyDescription>
               {tab === "queue"
                 ? "Withdrawal and automation proposals awaiting member signatures will appear here."
                 : "Executed withdrawals and activated automation grants will appear here."}
-            </p>
-          </div>
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] border-collapse text-left text-sm">

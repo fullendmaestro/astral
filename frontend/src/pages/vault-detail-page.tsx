@@ -20,6 +20,12 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import {
   createTreasuryClient,
   fetchMaxWithdrawalAmount,
   fetchTreasuryBalance,
@@ -812,9 +818,14 @@ function AssetsAndRolesTab({
 
         <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
           {recentProposals.length === 0 ? (
-            <div className="px-5 py-8 text-center text-sm text-muted-foreground">
-              No withdrawal proposals created for this vault yet.
-            </div>
+            <Empty className="min-h-36 rounded-none border-0 px-5 py-8">
+              <EmptyHeader>
+                <EmptyTitle>No withdrawal proposals yet</EmptyTitle>
+                <EmptyDescription>
+                  No withdrawal proposals created for this vault yet.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[640px] border-collapse text-left text-sm">

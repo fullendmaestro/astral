@@ -30,6 +30,14 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import {
   fetchTreasuryBalance,
   fetchTreasuryAutomationProposals,
   fetchTreasuryProposals,
@@ -300,22 +308,22 @@ export function VaultPage() {
               Loading registered vaults...
             </div>
           ) : vaults.length === 0 ? (
-            <div className="flex min-h-56 flex-col items-center justify-center px-6 py-10 text-center">
-              <div className="mb-4 flex size-11 items-center justify-center rounded-full bg-surface-container-low">
-                <Wallet className="size-5 text-muted-foreground" />
-              </div>
-              <h3 className="font-heading text-base font-semibold">
-                No vaults registered yet
-              </h3>
-              <p className="mt-1 max-w-md text-sm text-muted-foreground">
-                Create a vault to establish its member group and approval
-                threshold on-chain.
-              </p>
-              <Button className="mt-5" render={<Link to="/vaults/new" />}>
-                <Plus className="size-4" />
-                Create your first vault
-              </Button>
-            </div>
+            <Empty className="min-h-56 rounded-none border-0 px-6 py-10">
+              <EmptyHeader>
+                <EmptyMedia variant="icon"><Wallet /></EmptyMedia>
+                <EmptyTitle className="text-base">No vaults registered yet</EmptyTitle>
+                <EmptyDescription>
+                  Create a vault to establish its member group and approval
+                  threshold on-chain.
+                </EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent>
+                <Button render={<Link to="/vaults/new" />}>
+                  <Plus className="size-4" />
+                  Create your first vault
+                </Button>
+              </EmptyContent>
+            </Empty>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[540px] border-collapse text-left text-sm">

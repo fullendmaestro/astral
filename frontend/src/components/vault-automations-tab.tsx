@@ -25,6 +25,13 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -568,9 +575,13 @@ export function VaultAutomationsTab({
         )}
 
         {activeGrants.length === 0 ? (
-          <p className="mt-4 text-xs text-muted-foreground">
-            {grantsLoading ? "Loading on-chain grants..." : "No on-chain grants have been created."}
-          </p>
+          <Empty className="mt-4 min-h-24 rounded-lg border border-dashed px-4 py-5">
+            <EmptyHeader className="gap-1">
+              <EmptyTitle className="text-xs font-normal text-muted-foreground">
+                {grantsLoading ? "Loading on-chain grants..." : "No on-chain grants have been created."}
+              </EmptyTitle>
+            </EmptyHeader>
+          </Empty>
         ) : (
           <div className="mt-4 divide-y divide-border rounded-lg border border-border">
             {activeGrants.map((grant) => {
@@ -803,19 +814,17 @@ export function VaultAutomationsTab({
               </p>
             </div>
           ) : visibleIntents.length === 0 ? (
-            <div className="flex min-h-44 flex-col items-center justify-center px-6 py-10 text-center">
-              <div className="mb-3 flex size-11 items-center justify-center rounded-full bg-surface-container-low">
-                <CalendarClock className="size-5 text-muted-foreground" />
-              </div>
-              <h3 className="font-heading text-sm font-semibold text-foreground">
-                No due automations
-              </h3>
-              <p className="mt-1 max-w-md text-xs text-muted-foreground">
+            <Empty className="min-h-44 rounded-none border-0 px-6 py-10">
+              <EmptyHeader>
+                <EmptyMedia variant="icon"><CalendarClock /></EmptyMedia>
+                <EmptyTitle>No due automations</EmptyTitle>
+                <EmptyDescription className="text-xs">
                 {scope === "vault"
                   ? `No enabled recurring intents for ${vaultName} are due right now.`
                   : "No enabled recurring intents on this network are due right now."}
-              </p>
-            </div>
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[780px] border-collapse text-left text-sm">
