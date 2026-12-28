@@ -105,7 +105,18 @@ export function ConsensusPage() {
 
   const load = useCallback(async () => {
     try {
-      const registryVaults = await fetchVaultRegistry()
+      const registry = await fetchVaultRegistry()
+      const registryVaults = address
+        ? (
+            await Promise.all(
+              registry.map(async (vault) => {
+                const client = createTreasuryClient({ contractId: vault.contract_id })
+                const currentMembers = await client.get_members()
+                return currentMembers.result.includes(address) ? vault : null
+              })
+            )
+          ).filter((vault): vault is VaultRecord => vault !== null)
+        : []
       setVaults(registryVaults)
       const nextRecords = await Promise.all(
         registryVaults.map(async (vault) => {
@@ -165,7 +176,7 @@ export function ConsensusPage() {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [setPendingCount])
+  }, [address, setPendingCount])
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => void load(), 0)

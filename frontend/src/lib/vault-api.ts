@@ -28,22 +28,6 @@ export const VaultPolicySchema = z.object({
   }),
 })
 
-export const AutomationIntentSchema = z.object({
-  id: z.string(),
-  contract_id: z.string(),
-  name: z.string(),
-  token: z.string(),
-  recipient: z.string(),
-  amount: z.string(),
-  interval_seconds: z.number().int(),
-  next_run_at: z.string(),
-  enabled: z.boolean().optional(),
-  created_by: z.string(),
-  created_at: z.string().optional(),
-})
-
-export type AutomationIntent = z.infer<typeof AutomationIntentSchema>
-
 async function readJson<T>(
   response: Response,
   schema: z.ZodType<T>
@@ -116,71 +100,4 @@ export async function fetchVaultPolicy(
   )
   const data = await readJson(response, VaultPolicySchema)
   return BigInt(data.policy.maxWithdrawalAmount)
-}
-
-export async function fetchDueAutomations(
-  apiKey: string,
-  signal?: AbortSignal
-): Promise<AutomationIntent[]> {
-  const response = await fetch(`${getApiUrl()}/api/automations/due`, {
-    headers: { "x-automation-api-key": apiKey },
-    signal,
-  })
-  const data = await readJson(
-    response,
-    z.object({ automations: z.array(AutomationIntentSchema) })
-  )
-  return data.automations
-}
-
-export async function createAutomationIntent(
-  apiKey: string,
-  input: {
-    contractId: string
-    automationId: number
-    name: string
-    token: string
-    recipient: string
-    amount: string
-    intervalSeconds: number
-    nextRunAt: string
-    createdBy: string
-  }
-): Promise<AutomationIntent> {
-  const response = await fetch(`${getApiUrl()}/api/automations`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-automation-api-key": apiKey,
-    },
-    body: JSON.stringify(input),
-  })
-  const data = await readJson(
-    response,
-    z.object({ automation: AutomationIntentSchema })
-  )
-  return data.automation
-}
-
-export async function advanceAutomationIntent(
-  apiKey: string,
-  id: string,
-  nextRunAt: string
-): Promise<AutomationIntent> {
-  const response = await fetch(
-    `${getApiUrl()}/api/automations/${encodeURIComponent(id)}/advance`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-automation-api-key": apiKey,
-      },
-      body: JSON.stringify({ nextRunAt }),
-    }
-  )
-  const data = await readJson(
-    response,
-    z.object({ automation: AutomationIntentSchema })
-  )
-  return data.automation
 }

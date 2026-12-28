@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react"
 import { Link } from "react-router-dom"
+import { useAddress } from "@stellar-wallets-kit/react"
 import {
   ArrowRight,
   ChevronDown,
@@ -41,6 +42,7 @@ import {
   fetchTreasuryBalance,
   fetchTreasuryAutomationProposals,
   fetchTreasuryProposals,
+  createTreasuryClient,
   formatAddress,
   formatTokenAmount,
   getTreasuryConfig,
@@ -64,6 +66,7 @@ function formatDate(value: string) {
 }
 
 export function VaultPage() {
+  const address = useAddress()
   const { setPendingCount } = useConsensusCount()
   const [vaults, setVaults] = useState<VaultRecord[]>([])
   const [snapshots, setSnapshots] = useState<Record<string, VaultSnapshot>>({})
@@ -79,16 +82,27 @@ export function VaultPage() {
   const loadVaults = useCallback(async () => {
     try {
       const records = await fetchVaultRegistry()
+      const visibleRecords = address
+        ? (
+            await Promise.all(
+              records.map(async (vault) => {
+                const client = createTreasuryClient({ contractId: vault.contract_id })
+                const currentMembers = await client.get_members()
+                return currentMembers.result.includes(address) ? vault : null
+              })
+            )
+          ).filter((vault): vault is VaultRecord => vault !== null)
+        : []
       setError(null)
-      setVaults(records)
+      setVaults(visibleRecords)
       setExpandedId((current) => {
-        if (current && records.some((v) => v.contract_id === current)) {
+        if (current && visibleRecords.some((v) => v.contract_id === current)) {
           return current
         }
-        return records[0] ? records[0].contract_id : null
+        return visibleRecords[0] ? visibleRecords[0].contract_id : null
       })
       const nextSnapshots = await Promise.all(
-        records.map(async (vault) => {
+        visibleRecords.map(async (vault) => {
           const [usdcBalance, xlmBalance, eurcBalance, proposals, automationProposals] = await Promise.all([
             stablecoin
               ? fetchTreasuryBalance(vault.contract_id, stablecoin.contractId)
@@ -134,7 +148,7 @@ export function VaultPage() {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [stablecoin, nativeAsset, euroAsset, setPendingCount])
+  }, [address, stablecoin, nativeAsset, euroAsset, setPendingCount])
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => void loadVaults(), 0)
@@ -311,17 +325,24 @@ export function VaultPage() {
             <Empty className="min-h-56 rounded-none border-0 px-6 py-10">
               <EmptyHeader>
                 <EmptyMedia variant="icon"><Wallet /></EmptyMedia>
-                <EmptyTitle className="text-base">No vaults registered yet</EmptyTitle>
+                <EmptyTitle className="text-base">
+                  {!address
+                    ? "Connect your Stellar wallet"
+                    : "No vaults for this wallet"}
+                </EmptyTitle>
                 <EmptyDescription>
-                  Create a vault to establish its member group and approval
-                  threshold on-chain.
+                  {!address
+                    ? "Connect a wallet to see vaults where your address is a current on-chain member."
+                    : "This wallet is not a current member of any registered vault."}
                 </EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
-                <Button render={<Link to="/vaults/new" />}>
-                  <Plus className="size-4" />
-                  Create your first vault
-                </Button>
+                {address && (
+                  <Button render={<Link to="/vaults/new" />}>
+                    <Plus className="size-4" />
+                    Create a vault
+                  </Button>
+                )}
               </EmptyContent>
             </Empty>
           ) : (

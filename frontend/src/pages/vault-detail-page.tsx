@@ -87,6 +87,7 @@ function roleLabel(role: VaultMember["role"]) {
 }
 
 export function VaultDetailPage() {
+  const address = useAddress()
   const { contractId = "" } = useParams()
   const config = useMemo(() => getTreasuryConfig(), [])
   const [detailsResult, setDetailsResult] = useState<{
@@ -310,7 +311,7 @@ export function VaultDetailPage() {
           <LoaderCircle className="size-4 animate-spin" />
           Reading registry and on-chain vault state...
         </div>
-      ) : details ? (
+      ) : details && address && details.onChainMembers.includes(address) ? (
         <>
           {/* 4 KPI Summary Cards */}
           <section
@@ -438,13 +439,21 @@ export function VaultDetailPage() {
               contractId={contractId}
               vaultName={details.vault.name}
               assets={config.assets}
-              members={details.vault.members}
               onChainMembers={details.onChainMembers}
               threshold={details.threshold}
               maxWithdrawalAmount={details.maxWithdrawalAmount}
             />
           )}
         </>
+      ) : details ? (
+        <Alert>
+          <ShieldAlert />
+          <AlertTitle>Vault access restricted</AlertTitle>
+          <AlertDescription>
+            Connect a wallet that is a current on-chain member of this vault to
+            view its Astral dashboard.
+          </AlertDescription>
+        </Alert>
       ) : null}
     </section>
   )
