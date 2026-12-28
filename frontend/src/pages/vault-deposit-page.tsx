@@ -298,7 +298,6 @@ export function VaultDepositPage() {
           >
             View vault assets <ExternalLink className="size-4" />
           </Button>
-          <Button variant="outline" className="w-full" render={<Link to={`/vaults/${vault.contract_id}`} />}>Return to vault details</Button>
         </div>
       ) : (
         <>

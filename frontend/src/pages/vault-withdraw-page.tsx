@@ -400,7 +400,7 @@ export function VaultWithdrawPage() {
           <header className="flex flex-col items-center text-center">
             <SuccessIcon className="size-14" />
             <span className="mt-2 rounded-full bg-success-container px-2.5 py-1 text-[11px] font-semibold text-on-success-container">
-              {proposalExecuted ? "Settled on Stellar" : `Policy checks passed · 1-of-${threshold ?? 1} signed`}
+              {proposalExecuted ? "Settled on Stellar" : `1-of-${threshold ?? 1} signed`}
             </span>
             <h2 className="mt-2 font-heading text-xl font-semibold tracking-tight">
                 {proposalExecuted
@@ -438,13 +438,15 @@ export function VaultWithdrawPage() {
             >
               {proposalExecuted ? "View vault" : "View consensus queue"} <ExternalLink className="size-4" />
             </Button>
-            <Button
-              variant="outline"
-              className="w-full"
-              render={<Link to={`/vaults/${vault.contract_id}`} />}
-            >
-              Back to vault
-            </Button>
+            {!proposalExecuted && (
+              <Button
+                variant="outline"
+                className="w-full"
+                render={<Link to={`/vaults/${vault.contract_id}`} />}
+              >
+                Back to vault
+              </Button>
+            )}
           </div>
         </div>
       ) : (
