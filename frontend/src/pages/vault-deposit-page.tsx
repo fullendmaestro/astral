@@ -7,7 +7,6 @@ import {
 } from "@stellar-wallets-kit/react"
 import {
   AlertCircle,
-  CheckCircle2,
   ExternalLink,
   Info,
   LoaderCircle,
@@ -15,6 +14,7 @@ import {
 } from "lucide-react"
 
 import { AssetIcon } from "@/components/asset-icon"
+import { SuccessIcon } from "@/components/success-icon"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -260,37 +260,45 @@ export function VaultDepositPage() {
       subtitle={`Add assets to ${vault.name}.`}
       backTo={`/vaults/${vault.contract_id}`}
       backLabel="Back to vault details"
+      showHeader={phase !== "success"}
     >
       {phase === "success" ? (
-        <div className="space-y-5">
-          <div className="flex items-start gap-3 rounded-lg bg-success-container p-4 text-on-success-container">
-            <CheckCircle2 className="mt-0.5 size-5 shrink-0" />
-            <div>
-              <p className="font-semibold">Deposit confirmed</p>
-              <p className="mt-1 text-sm">
-                Funds were transferred to the vault contract.
-              </p>
-            </div>
+        <div className="space-y-4">
+          <header className="flex flex-col items-center text-center">
+            <SuccessIcon className="size-14" />
+            <span className="mt-2 rounded-full bg-success-container px-2.5 py-1 text-[11px] font-semibold text-on-success-container">Settled on Stellar</span>
+            <h2 className="mt-2 font-heading text-xl font-semibold tracking-tight">Deposit confirmed</h2>
+            <p className="mt-1 max-w-sm text-sm leading-relaxed text-muted-foreground">
+              {parsedAmount && selectedAsset
+                ? `${formatTokenAmount(parsedAmount, selectedAsset.decimals)} ${selectedAsset.code} was deposited into ${vault.name}.`
+                : `Funds were transferred to ${vault.name}.`}
+            </p>
+          </header>
+          <div className="space-y-2 rounded-xl border border-border bg-muted/50 p-3.5">
+            <SummaryRow label="Destination vault" value={vault.name} />
+            <SummaryRow
+              label="Amount settled"
+              value={parsedAmount && selectedAsset ? `${formatTokenAmount(parsedAmount, selectedAsset.decimals)} ${selectedAsset.code}` : "—"}
+            />
+            {txHash && (
+              <SummaryRow
+                label="Transaction hash"
+                value={
+                  <a href={getExplorerTxUrl(txHash)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:underline">
+                    {formatAddress(txHash, 6, 4)} <ExternalLink className="size-3" />
+                  </a>
+                }
+                mono
+              />
+            )}
           </div>
-          {txHash && (
-            <a
-              href={getExplorerTxUrl(txHash)}
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center justify-between rounded-lg border p-3 text-sm hover:bg-muted"
-            >
-              <span className="font-mono">{formatAddress(txHash, 8, 8)}</span>
-              <span className="inline-flex items-center gap-1">
-                Explorer <ExternalLink className="size-3.5" />
-              </span>
-            </a>
-          )}
           <Button
             className="w-full"
             render={<Link to={`/vaults/${vault.contract_id}`} />}
           >
-            Return to vault
+            View vault assets <ExternalLink className="size-4" />
           </Button>
+          <Button variant="outline" className="w-full" render={<Link to={`/vaults/${vault.contract_id}`} />}>Return to vault details</Button>
         </div>
       ) : (
         <>

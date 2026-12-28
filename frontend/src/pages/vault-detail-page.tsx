@@ -14,6 +14,7 @@ import {
 
 import { AssetIcon } from "@/components/asset-icon"
 import { CopyButton } from "@/components/copy-button"
+import { SuccessIcon } from "@/components/success-icon"
 import { VaultAutomationsTab } from "@/components/vault-automations-tab"
 import { VaultPolicyTab } from "@/components/vault-policy-tab"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -794,7 +795,11 @@ function AssetsAndRolesTab({
                   </p>
                 )}
                 {memberSuccess && (
-                  <p role="status" className="text-xs text-emerald-700">
+                  <p
+                    role="status"
+                    className="flex items-center gap-2 rounded-lg border border-success/20 bg-success-container/70 px-3 py-2 text-xs font-medium text-on-success-container"
+                  >
+                    <SuccessIcon className="size-7 shrink-0" />
                     {memberSuccess}
                   </p>
                 )}

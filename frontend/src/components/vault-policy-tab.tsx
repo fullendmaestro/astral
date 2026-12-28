@@ -6,7 +6,6 @@ import {
 } from "@stellar-wallets-kit/react"
 import {
   AlertCircle,
-  CheckCircle2,
   ExternalLink,
   Info,
   LoaderCircle,
@@ -16,6 +15,7 @@ import {
 } from "lucide-react"
 
 import { CopyButton } from "@/components/copy-button"
+import { SuccessIcon } from "@/components/success-icon"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -302,9 +302,9 @@ export function VaultPolicyTab({
       )}
 
       {phase === "success" && txHash && (
-        <div className="flex items-start justify-between gap-3 rounded-xl border border-border bg-success-container px-4 py-3 text-sm text-on-success-container">
-          <div className="flex items-start gap-2.5">
-            <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-success/20 bg-success-container/70 px-4 py-3 text-sm text-on-success-container">
+          <div className="flex items-center gap-3">
+            <SuccessIcon className="size-10 shrink-0" />
             <div>
               <p className="font-semibold">Withdrawal policy updated on-chain</p>
             </div>

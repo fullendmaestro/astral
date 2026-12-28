@@ -9,6 +9,7 @@ export interface VaultTransferShellProps {
   subtitle: string
   backTo?: string
   backLabel?: string
+  showHeader?: boolean
   children: ReactNode
   className?: string
 }
@@ -18,6 +19,7 @@ export function VaultTransferShell({
   subtitle,
   backTo = "/vault",
   backLabel = "Back to Vault",
+  showHeader = true,
   children,
   className,
 }: VaultTransferShellProps) {
@@ -29,7 +31,7 @@ export function VaultTransferShell({
       )}
     >
       <div className="rounded-xl border border-border bg-card p-5 text-card-foreground shadow-xs sm:p-6">
-        <div className="mb-5 flex items-start gap-3">
+        {showHeader && <div className="mb-5 flex items-start gap-3">
           <Link
             to={backTo}
             aria-label={backLabel}
@@ -43,7 +45,7 @@ export function VaultTransferShell({
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
           </div>
-        </div>
+        </div>}
         {children}
       </div>
     </section>

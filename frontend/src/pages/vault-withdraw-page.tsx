@@ -7,7 +7,6 @@ import {
 } from "@stellar-wallets-kit/react"
 import {
   AlertCircle,
-  CheckCircle2,
   ExternalLink,
   Info,
   LoaderCircle,
@@ -15,6 +14,7 @@ import {
 } from "lucide-react"
 
 import { AssetIcon } from "@/components/asset-icon"
+import { SuccessIcon } from "@/components/success-icon"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -393,52 +393,57 @@ export function VaultWithdrawPage() {
       subtitle={`Send assets from ${vault.name}.`}
       backTo={`/vaults/${vault.contract_id}`}
       backLabel="Back to vault details"
+      showHeader={phase !== "success"}
     >
       {phase === "success" ? (
-        <div className="space-y-5">
-          <div className="flex items-start gap-3 rounded-lg bg-success-container p-4 text-on-success-container">
-            <CheckCircle2 className="mt-0.5 size-5 shrink-0" />
-            <div>
-              <p className="font-semibold">
+        <div className="space-y-4">
+          <header className="flex flex-col items-center text-center">
+            <SuccessIcon className="size-14" />
+            <span className="mt-2 rounded-full bg-success-container px-2.5 py-1 text-[11px] font-semibold text-on-success-container">
+              {proposalExecuted ? "Settled on Stellar" : `Policy checks passed · 1-of-${threshold ?? 1} signed`}
+            </span>
+            <h2 className="mt-2 font-heading text-xl font-semibold tracking-tight">
                 {proposalExecuted
-                  ? `Proposal #${proposalId} executed`
-                  : `Proposal #${proposalId} submitted`}
-              </p>
-              <p className="mt-1 text-sm">
+                  ? "Withdrawal complete"
+                  : "Withdrawal proposed"}
+            </h2>
+            <p className="mt-1 max-w-sm text-sm leading-relaxed text-muted-foreground">
                 {proposalExecuted
-                  ? "The proposal reached its approval threshold and the funds were sent."
+                  ? `Proposal #${proposalId} reached its approval threshold and the funds were sent.`
                   : threshold === 1
-                    ? "Your proposal meets the 1-of-1 approval threshold and is ready to execute from Consensus."
-                    : `Your proposal includes your approval and needs ${Math.max((threshold ?? 1) - 1, 0)} more member approval${(threshold ?? 1) - 1 === 1 ? "" : "s"}.`}
-              </p>
-            </div>
+                    ? `Proposal #${proposalId} meets the 1-of-1 approval threshold and is ready to execute from Consensus.`
+                    : `Proposal #${proposalId} includes your approval and needs ${Math.max((threshold ?? 1) - 1, 0)} more member approval${(threshold ?? 1) - 1 === 1 ? "" : "s"}.`}
+            </p>
+          </header>
+          <div className="space-y-2 rounded-xl border border-border bg-muted/50 p-3.5">
+            <SummaryRow label="Proposal ID" value={`#PROP-${proposalId}`} mono />
+            <SummaryRow label="Source vault" value={vault.name} />
+            <SummaryRow label="Recipient" value={formatAddress(trimmedRecipient, 6, 5)} mono />
+            <SummaryRow
+              label="Amount"
+              value={parsedAmount && selectedAsset ? `${formatTokenAmount(parsedAmount, selectedAsset.decimals)} ${selectedAsset.code}` : "—"}
+            />
+            {txHash && (
+              <SummaryRow
+                label="Transaction hash"
+                value={<a href={getExplorerTxUrl(txHash)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:underline">{formatAddress(txHash, 6, 4)} <ExternalLink className="size-3" /></a>}
+                mono
+              />
+            )}
           </div>
-          {txHash && (
-            <a
-              href={getExplorerTxUrl(txHash)}
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center justify-between rounded-lg border p-3 text-sm hover:bg-muted"
-            >
-              <span className="font-mono">{formatAddress(txHash, 8, 8)}</span>
-              <span className="inline-flex items-center gap-1">
-                Explorer <ExternalLink className="size-3.5" />
-              </span>
-            </a>
-          )}
-          <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="flex flex-col gap-2">
             <Button
-              variant="outline"
-              className="flex-1"
-              render={<Link to="/consensus" />}
+              className="w-full"
+              render={<Link to={proposalExecuted ? `/vaults/${vault.contract_id}` : "/consensus"} />}
             >
-              Open Consensus
+              {proposalExecuted ? "View vault" : "View consensus queue"} <ExternalLink className="size-4" />
             </Button>
             <Button
-              className="flex-1"
+              variant="outline"
+              className="w-full"
               render={<Link to={`/vaults/${vault.contract_id}`} />}
             >
-              Return to vault
+              Back to vault
             </Button>
           </div>
         </div>
