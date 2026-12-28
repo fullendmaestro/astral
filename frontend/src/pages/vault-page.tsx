@@ -309,10 +309,6 @@ export function VaultPage() {
           <h2 className="font-heading text-base font-bold tracking-tight text-foreground">
             All Vaults ({vaults.length})
           </h2>
-          <p className="text-xs text-muted-foreground">
-            Click any row to inspect members, balances &amp; Soroban contract
-            details
-          </p>
         </div>
 
         <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">

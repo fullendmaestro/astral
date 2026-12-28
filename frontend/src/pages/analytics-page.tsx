@@ -15,9 +15,6 @@ export function AnalyticsPage() {
     <section className="flex w-full flex-col gap-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Analytics</h1>
-        <p className="mt-1.5 text-sm text-muted-foreground">
-          Treasury activity and asset flow reporting.
-        </p>
       </div>
       <Card className="mx-auto w-full max-w-3xl">
         <CardHeader className="items-center text-center">
@@ -25,10 +22,8 @@ export function AnalyticsPage() {
             <BarChart3 className="size-5 text-muted-foreground" />
           </div>
           <CardTitle>Activity reporting is not available yet</CardTitle>
-          <CardDescription className="max-w-lg">
-            The current backend stores vault registration metadata only. It does
-            not yet index deposit, withdrawal, or historical balance events, so
-            this page does not show estimated or placeholder figures.
+          <CardDescription>
+            Historical activity data isn’t available yet.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex justify-center pb-6">

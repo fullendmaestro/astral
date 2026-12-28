@@ -373,8 +373,7 @@ export function ConsensusPage() {
             Consensus
           </h1>
           <p className="mt-1 text-[13px] text-muted-foreground">
-            Collaborative Financial Decisions · {totalPending} pending on{" "}
-            {networkLabel}
+            {totalPending} pending · {networkLabel}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -489,10 +488,6 @@ export function ConsensusPage() {
             )}
           </button>
         </div>
-
-        <p className="text-xs text-muted-foreground">
-          Click any row to inspect signer quorum &amp; Soroban contract details
-        </p>
       </div>
 
       {/* Proposals Table */}

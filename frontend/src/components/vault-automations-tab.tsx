@@ -356,10 +356,8 @@ export function VaultAutomationsTab({
       <div className="flex items-start gap-2.5 rounded-xl border border-border bg-info-container px-4 py-3 text-xs leading-relaxed text-on-info-container">
         <Info className="mt-0.5 size-4 shrink-0" />
         <p>
-          New grants require the connected member's proposal and the vault's
-          {threshold}-of-{onChainMembers.length} approval quorum. Anyone can
-          submit the permissionless keeper action when a grant is due; the
-          contract enforces cadence, balance, and remaining budget.
+          New grants require {threshold}-of-{onChainMembers.length} approval.
+          Anyone can trigger a due grant.
         </p>
       </div>
 
@@ -369,9 +367,6 @@ export function VaultAutomationsTab({
             <h2 className="font-heading text-base font-bold text-foreground">
               Active On-Chain Grants
             </h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Finite, wallet-authorized recurring withdrawal permissions.
-            </p>
           </div>
           <Button
             type="button"
@@ -589,9 +584,6 @@ export function VaultAutomationsTab({
                 className="tabular-nums"
                 disabled={creating}
               />
-              <p className="text-xs text-muted-foreground">
-                The grant stops when this remaining budget reaches zero.
-              </p>
             </div>
 
             {exceedsPolicyCap && maxWithdrawalAmount !== null && selectedAsset && (

@@ -272,10 +272,6 @@ export function VaultPolicyTab({
           <h2 className="font-heading text-base font-bold tracking-tight text-foreground">
             Withdrawal Policy
           </h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            On-chain per-proposal spending limit enforced by{" "}
-            <span className="font-mono">propose_withdrawal</span>.
-          </p>
         </div>
         <Button
           type="button"
@@ -311,10 +307,6 @@ export function VaultPolicyTab({
             <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
             <div>
               <p className="font-semibold">Withdrawal policy updated on-chain</p>
-              <p className="mt-0.5 text-xs">
-                Proposals above the new cap will now be rejected by the Soroban
-                contract.
-              </p>
             </div>
           </div>
           <a
@@ -395,10 +387,6 @@ export function VaultPolicyTab({
                 <div className="mt-1 text-sm font-semibold text-foreground tabular-nums">
                   {threshold}-of-{onChainMembers.length} signers
                 </div>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  Meeting quorum unlocks manual execution via{" "}
-                  <span className="font-mono">execute_withdrawal</span>.
-                </p>
               </div>
               <div>
                 <div className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
@@ -407,10 +395,6 @@ export function VaultPolicyTab({
                 <div className="mt-1 text-sm font-semibold text-foreground tabular-nums">
                   {STELLAR_DECIMALS} decimals
                 </div>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  Single shared cap applied in each token&apos;s smallest unit
-                  (10<sup>{STELLAR_DECIMALS}</sup> per 1.00 token).
-                </p>
               </div>
             </div>
 
@@ -446,11 +430,6 @@ export function VaultPolicyTab({
           <h3 className="font-heading text-sm font-bold text-foreground">
             Update Withdrawal Cap
           </h3>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Any on-chain vault member can authorize{" "}
-            <span className="font-mono">set_max_withdrawal_amount</span> with
-            their connected wallet.
-          </p>
 
           <form onSubmit={handleReview} className="mt-4 space-y-4">
             <div className="space-y-1.5">

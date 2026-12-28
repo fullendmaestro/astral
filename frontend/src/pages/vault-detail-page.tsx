@@ -26,6 +26,19 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
   createTreasuryClient,
   fetchMaxWithdrawalAmount,
   fetchTreasuryBalance,
@@ -670,9 +683,12 @@ function AssetsAndRolesTab({
               size="sm"
               variant="outline"
               className="h-8 rounded-lg bg-card px-3 text-xs font-semibold"
-              onClick={() => setMemberFormOpen((open) => !open)}
-              aria-expanded={memberFormOpen}
-              aria-controls="add-vault-member-form"
+              onClick={() => {
+                setMemberError(null)
+                setMemberSuccess(null)
+                setMemberFormOpen(true)
+              }}
+              aria-haspopup="dialog"
             >
               <Plus className="size-3.5" />
               Add member
@@ -721,24 +737,15 @@ function AssetsAndRolesTab({
                 )
               })}
             </ul>
-            <div className="border-t border-border bg-surface-container-low/65 px-5 py-3 text-xs text-muted-foreground">
-              Member addresses are enforced by the Soroban contract. Labels are
-              stored in the registry.
-            </div>
           </div>
-          {memberFormOpen && (
-            <div
-              id="add-vault-member-form"
-              className="rounded-xl border border-border bg-card p-4 shadow-xs"
-            >
-              <h3 className="font-heading text-sm font-bold text-foreground">
-                Add a vault member
-              </h3>
-              <p className="mt-1 text-xs text-muted-foreground">
-                An existing member must connect and authorize this on-chain
-                change.
-              </p>
-              <div className="mt-3 grid gap-3">
+          <Dialog open={memberFormOpen} onOpenChange={setMemberFormOpen}>
+            <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle className="font-heading text-lg font-bold">
+                  Add a vault member
+                </DialogTitle>
+              </DialogHeader>
+              <div className="grid gap-3">
                 <div className="grid gap-1.5">
                   <Label htmlFor="new-member-name">Name</Label>
                   <Input
@@ -764,19 +771,22 @@ function AssetsAndRolesTab({
                 </div>
                 <div className="grid gap-1.5">
                   <Label htmlFor="new-member-role">Role label</Label>
-                  <select
-                    id="new-member-role"
+                  <Select
                     value={memberRole}
-                    onChange={(event) =>
-                      setMemberRole(event.target.value as VaultMember["role"])
+                    onValueChange={(value) =>
+                      value && setMemberRole(value as VaultMember["role"])
                     }
                     disabled={addingMember}
-                    className="h-9 rounded-md border border-input bg-background px-3 text-sm"
                   >
-                    <option value="signer">Signer</option>
-                    <option value="treasurer">Treasurer</option>
-                    <option value="admin">Admin</option>
-                  </select>
+                    <SelectTrigger id="new-member-role" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="signer">Signer</SelectItem>
+                      <SelectItem value="treasurer">Treasurer</SelectItem>
+                      <SelectItem value="admin">Admin</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
                 {memberError && (
                   <p role="alert" className="text-xs text-destructive">
@@ -815,8 +825,8 @@ function AssetsAndRolesTab({
                   </p>
                 )}
               </div>
-            </div>
-          )}
+            </DialogContent>
+          </Dialog>
         </div>
       </div>
 

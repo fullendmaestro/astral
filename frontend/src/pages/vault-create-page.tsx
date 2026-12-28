@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
@@ -276,10 +275,6 @@ export function VaultCreatePage() {
           </h1>
           <Badge variant="secondary">Stellar Testnet</Badge>
         </div>
-        <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
-          Deploy a member-governed treasury with an approval threshold. Members
-          and the approval threshold are set when the vault is created.
-        </p>
       </div>
 
       {error && (
@@ -351,9 +346,6 @@ export function VaultCreatePage() {
         <Card>
           <CardHeader>
             <CardTitle>Vault details</CardTitle>
-            <CardDescription>
-              Configure the vault name, members, and approval quorum.
-            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
             <div className="space-y-2">
@@ -370,9 +362,6 @@ export function VaultCreatePage() {
                   displayedMembers.length >= 100
                 }
               />
-              <p className="text-xs text-muted-foreground">
-                This display name is stored in the Astral registry.
-              </p>
             </div>
 
             <div className="space-y-2">
@@ -396,21 +385,11 @@ export function VaultCreatePage() {
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">
-                Choose how many of the {displayedMembers.length} configured
-                members must approve each withdrawal.
-              </p>
             </div>
 
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-3">
-                <div>
-                  <Label>Authorized members</Label>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    All members can approve withdrawals. Names and role labels
-                    are informational only.
-                  </p>
-                </div>
+                <Label>Authorized members</Label>
                 <Button
                   type="button"
                   variant="outline"
@@ -557,12 +536,9 @@ export function VaultCreatePage() {
                 value={`${selectedThreshold} of ${validMembers.length}`}
               />
               <ReviewRow label="Network" value="Stellar Testnet" />
-              <div className="rounded-lg bg-info-container px-3 py-2.5 text-xs leading-relaxed text-on-info-container">
-                Member addresses and approval threshold are enforced by the
-                vault contract. Roles and names are registry labels.
-              </div>
               <Button
-                className="h-9 w-full"
+                size="lg"
+                className="h-11 w-full rounded-lg text-sm font-semibold"
                 onClick={() => void createVault()}
                 disabled={!canSubmit}
               >
@@ -580,10 +556,6 @@ export function VaultCreatePage() {
                   The connected account must be included as a vault member.
                 </p>
               )}
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                Creating a vault submits a transaction to Stellar. Its name and
-                member labels are registered after deployment succeeds.
-              </p>
             </div>
           </CardContent>
         </Card>
