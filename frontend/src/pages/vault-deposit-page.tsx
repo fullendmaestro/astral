@@ -303,7 +303,7 @@ export function VaultDepositPage() {
               >
                 <SelectTrigger id="deposit-asset" className="w-full">
                   {selectedAsset && <AssetIcon code={selectedAsset.code} />}
-                  <SelectValue />
+                  <SelectValue>{selectedAsset?.code}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {config.assets.map((asset: VaultAsset) => (

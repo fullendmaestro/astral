@@ -463,7 +463,7 @@ export function VaultWithdrawPage() {
               >
                 <SelectTrigger id="withdraw-asset" className="w-full">
                   {selectedAsset && <AssetIcon code={selectedAsset.code} />}
-                  <SelectValue />
+                  <SelectValue>{selectedAsset?.code}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {config.assets.map((asset: VaultAsset) => (

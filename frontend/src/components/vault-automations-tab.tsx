@@ -540,7 +540,7 @@ export function VaultAutomationsTab({
                 >
                   <SelectTrigger id="auto-asset" className="w-full">
                     {selectedAsset && <AssetIcon code={selectedAsset.code} />}
-                    <SelectValue />
+                    <SelectValue>{selectedAsset?.code}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {assets.map((asset) => (
