@@ -1,83 +1,60 @@
-# astral
+# Astral
 
-A member-governed Stellar treasury with a Vite frontend built on Stellar Testnet.
+Astral is a shared treasury app built on Stellar and Soroban. Teams create
+vaults, hold and transfer assets, set withdrawal approval thresholds, and
+coordinate member approvals. Recurring withdrawals can be approved as
+on-chain grants with a fixed cadence and budget.
 
-## Requirements
+## Who it is for
 
-- Rust 1.84 or newer and the `wasm32v1-none` target:
-  `rustup target add wasm32v1-none`
-- Stellar CLI
-- Node.js 22.23.4 or newer and pnpm
+Astral is for groups that manage funds together, such as DAOs, community
+projects, small organizations, and teams. Vault members use their Stellar
+wallets to propose and approve withdrawals. The app currently targets Stellar
+Testnet.
 
-## Build and test the contract
+## What it does
 
-From the repository root:
+- Creates shared vaults with member lists and approval thresholds.
+- Shows registered vaults, members, and on-chain asset balances.
+- Supports asset deposits and quorum-approved withdrawals.
+- Lets vault members update withdrawal limits and approve recurring grants.
+- Uses an API and Supabase registry for vault display names and member labels;
+  contract state remains on Stellar.
 
-```sh
-cd contracts
-stellar contract build
-cargo test
-```
+The Analytics page is present, but historical activity reporting is not yet
+available.
 
-To build or test only the treasury contract, from the repository root:
+## Run locally
 
-```sh
-cd contracts
-stellar contract build --package astral-treasury
-cargo test -p astral-treasury
-```
+You need Node.js 22.23.4 or newer, pnpm, and a Stellar wallet configured for
+Testnet. To use the full app locally, run the frontend and backend in separate
+terminals.
 
-The `astral-treasury` contract uses the vault threshold for withdrawal and
-recurring automation proposals. An automation becomes an executable grant only
-after enough distinct members approve it. Once due, any account can call
-`execute_automation`; the contract enforces cadence, withdrawal policy, and its
-finite budget. `astral-treasury-factory` creates vaults from a fixed uploaded
-treasury WASM hash. The current Testnet factory is
-`CDZNK27PZK7CJDJCMRPX3DPZQINIBJ7NNUGC4GLRYT6PZU7LBPK4NWMH`, configured with
-WASM hash
-`d054b6b597324fb6b316a9be01852b6d18a531c86ab600ca84bbb6a526d88797`.
-The factory requires its creator to be a vault member; the vault constructor
-rejects empty or duplicate member sets and invalid thresholds.
-
-## Set up Testnet test wallets and trustlines
-
-Run `accounts.sh` to generate and Friendbot-fund the local `stellar keys`
-identities (`alice`, `bob`, `carol`, `dave`, `eve`, `frank`, `grace`) on Testnet
-and attach `USDC` (`GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`)
-and `EURC` (`GB3Q6QDZYTHWT7E5PVS3W7FUT5GVAFC5KSZFFLPU25GO7VTC3NM2ZTVO`)
-trustlines via `stellar tx new change-trust --build-only`, `stellar tx sign`,
-and `stellar tx send`:
-
-```sh
-./accounts.sh
-```
-
-Accounts that already have a trustline or lack XLM reserve will log a warning
-and continue rather than aborting the batch.
-
-## Run the frontend
-
-The Vite app and generated TypeScript contract bindings are in
-[`frontend/`](./frontend). Configure `VITE_TREASURY_FACTORY_ID` and the API
-URL in `frontend/.env.local` (see
-[`frontend/.env.example`](./frontend/.env.example)). The UI creates vaults
-through the factory and loads registered vault metadata from the backend.
+### 1. Configure the frontend
 
 ```sh
 cd frontend
 pnpm install
-pnpm dev
+cp .env.example .env.local
 ```
 
-Open [http://localhost:5173](http://localhost:5173). See the
-[frontend README](./frontend/README.md) for details.
+Set `VITE_API_URL` to the backend URL (default `http://localhost:3000`). Check
+that the factory ID, network, RPC URL, and token IDs in `.env.local` match the
+Testnet deployment you intend to use.
 
-## Run the backend
+### 2. Configure and start the backend
 
-Set up the Supabase URL, publishable key, server-only secret key, deployed
-Testnet factory settings, and `AUTOMATION_KEEPER_IDENTITY` in `backend/.env` using
-[`backend/.env.example`](./backend/.env.example). Apply the Supabase migrations
-as described in [`backend/README.md`](./backend/README.md), then start the API:
+```sh
+cd backend
+cp .env.example .env
+```
+
+Fill in the Supabase project URL, publishable key, and server-only secret key.
+Keep the secret key in the backend only. Configure the Stellar network and
+factory values to match the frontend.
+
+Apply the Supabase migrations as described in the
+[backend setup guide](./backend/README.md), then start the API:
 
 ```sh
 cd backend
@@ -85,15 +62,29 @@ pnpm install
 pnpm dev
 ```
 
-See the [backend README](./backend/README.md) for Supabase configuration and
-API details. The keeper identity must exist in the server's Stellar CLI key
-store and hold enough XLM for transaction fees. The backend checks registered
-vaults for due on-chain grants every 15 seconds.
+### 3. Start the frontend
 
-To check or build the frontend, run these from `frontend/`:
+In a second terminal:
+
+```sh
+cd frontend
+pnpm dev
+```
+
+Open [http://localhost:5173](http://localhost:5173). Connect a Testnet wallet
+to create or access vaults. To prepare the local Stellar CLI member identities
+used for on-chain development, run `./accounts.sh` from the repository root.
+
+## Developer commands
+
+From `frontend/`:
 
 ```sh
 pnpm typecheck
 pnpm lint
 pnpm build
 ```
+
+To build and test the Soroban contracts, see
+[`contracts/AGENTS.md`](./contracts/AGENTS.md). Backend configuration,
+migrations, and API details are in the [backend README](./backend/README.md).
