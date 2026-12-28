@@ -57,6 +57,7 @@ import {
   formatTreasuryError,
   createTreasuryClient,
   fetchTreasuryAutomations,
+  fetchTreasuryAutomationProposals,
   isUnlimitedWithdrawalCap,
   isValidStellarAccount,
   parseTokenAmount,
@@ -74,7 +75,7 @@ const MIN_INTERVAL_SECONDS = 60
 const MAX_INTERVAL_SECONDS = 31_536_000
 
 const INTERVAL_PRESETS = [
-  { label: "Every minute (testing)", value: 60 },
+  { label: "Every minute", value: 60 },
   { label: "Hourly", value: 3600 },
   { label: "Daily", value: 86_400 },
   { label: "Weekly", value: 604_800 },
@@ -96,6 +97,20 @@ function formatDateTime(value: string): string {
     hour: "2-digit",
     minute: "2-digit",
   }).format(parsed)
+}
+
+function formatCountdown(targetMs: number, nowMs: number): string {
+  if (!Number.isFinite(targetMs)) return "Time unavailable"
+  const remainingSeconds = Math.max(0, Math.ceil((targetMs - nowMs) / 1000))
+  if (remainingSeconds === 0) return "Due now"
+  const days = Math.floor(remainingSeconds / 86_400)
+  const hours = Math.floor((remainingSeconds % 86_400) / 3_600)
+  const minutes = Math.floor((remainingSeconds % 3_600) / 60)
+  const seconds = remainingSeconds % 60
+  if (days > 0) return `${days}d ${hours}h ${minutes}m`
+  if (hours > 0) return `${hours}h ${minutes}m ${seconds}s`
+  if (minutes > 0) return `${minutes}m ${seconds}s`
+  return `${seconds}s`
 }
 
 function computeNextRunIso(currentNextRunAt: string, intervalSeconds: number) {
@@ -139,6 +154,7 @@ export function VaultAutomationsTab({
 
   const [dueIntents, setDueIntents] = useState<AutomationIntent[]>([])
   const [activeGrants, setActiveGrants] = useState<WithdrawalAutomation[]>([])
+  const [grantBudgets, setGrantBudgets] = useState<Record<number, bigint>>({})
   const [grantsLoading, setGrantsLoading] = useState(false)
   const [grantError, setGrantError] = useState<string | null>(null)
   const [grantActionId, setGrantActionId] = useState<number | null>(null)
@@ -147,6 +163,12 @@ export function VaultAutomationsTab({
   >([])
   const [scope, setScope] = useState<"vault" | "all">("vault")
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [clockNow, setClockNow] = useState(() => Date.now())
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setClockNow(Date.now()), 1000)
+    return () => window.clearInterval(intervalId)
+  }, [])
 
   // Create dialog state
   const [createOpen, setCreateOpen] = useState(false)
@@ -221,8 +243,20 @@ export function VaultAutomationsTab({
     setGrantsLoading(true)
     setGrantError(null)
     try {
-      const grants = await fetchTreasuryAutomations(contractId)
+      const [grants, proposals] = await Promise.all([
+        fetchTreasuryAutomations(contractId),
+        fetchTreasuryAutomationProposals(contractId),
+      ])
       setActiveGrants(grants)
+      setGrantBudgets(
+        Object.fromEntries(
+          proposals.flatMap((proposal) =>
+            proposal.automation_id == null
+              ? []
+              : [[proposal.automation_id, proposal.total_amount] as const]
+          )
+        )
+      )
     } catch (caught) {
       setGrantError(
         caught instanceof Error
@@ -236,6 +270,8 @@ export function VaultAutomationsTab({
 
   useEffect(() => {
     void refreshActiveGrants()
+    const refreshId = window.setInterval(() => void refreshActiveGrants(), 15_000)
+    return () => window.clearInterval(refreshId)
   }, [refreshActiveGrants])
 
   async function handleExecuteGrant(automationId: number) {
@@ -583,31 +619,65 @@ export function VaultAutomationsTab({
             </EmptyHeader>
           </Empty>
         ) : (
-          <div className="mt-4 divide-y divide-border rounded-lg border border-border">
+          <div className="mt-4 grid gap-3">
             {activeGrants.map((grant) => {
               const asset = findAsset(grant.token)
               const decimals = asset?.decimals ?? STELLAR_DECIMALS
               const dueAt = new Date(Number(grant.next_run_at) * 1000)
+              const totalBudget = grantBudgets[grant.id]
+              const paidAmount = totalBudget === undefined
+                ? null
+                : totalBudget > grant.remaining_amount
+                  ? totalBudget - grant.remaining_amount
+                  : 0n
               const busy = grantActionId === grant.id
               return (
-                <div key={grant.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                      Grant #{grant.id}
-                      <Badge className="h-5 rounded-md border-transparent bg-surface-container px-2 text-[11px]">
-                        {grant.enabled ? "Enabled" : "Disabled"}
-                      </Badge>
+                <article
+                  key={grant.id}
+                  className="rounded-xl border border-border bg-card p-4 shadow-xs transition-shadow hover:shadow-sm sm:p-5"
+                >
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex min-w-0 items-start gap-3">
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-surface-container-low">
+                        {asset ? <AssetIcon code={asset.code} className="size-6 text-xs" /> : <CalendarClock className="size-5 text-muted-foreground" />}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-heading text-sm font-semibold text-foreground">
+                            Recurring Grant #{grant.id}
+                          </h3>
+                          <Badge className={grant.enabled
+                            ? "h-5 rounded-md border-transparent bg-success-container px-2 text-[11px] font-semibold text-on-success-container"
+                            : "h-5 rounded-md border-transparent bg-surface-container px-2 text-[11px] font-semibold text-muted-foreground"}>
+                            {grant.enabled ? "Enabled" : "Paused"}
+                          </Badge>
+                        </div>
+                        <div className="mt-1.5 text-xs text-muted-foreground">
+                          <span className="font-semibold text-foreground tabular-nums">{formatTokenAmount(grant.amount_per_run, decimals)} {asset?.code ?? "TOKEN"}</span>
+                          {" per run · "}{formatIntervalSeconds(Number(grant.interval_seconds))}
+                        </div>
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {formatTokenAmount(grant.remaining_amount, decimals)} remaining
+                          <span aria-hidden="true"> · </span>
+                          Recipient <span className="font-mono">{formatAddress(grant.to, 5, 4)}</span>
+                        </div>
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {paidAmount === null
+                            ? "Paid to date unavailable"
+                            : <><span className="font-semibold text-foreground tabular-nums">{formatTokenAmount(paidAmount, decimals)} {asset?.code ?? "TOKEN"}</span> paid of {formatTokenAmount(totalBudget, decimals)} total</>}
+                        </div>
+                      </div>
                     </div>
-                    <div className="mt-1 text-xs text-muted-foreground">
-                      {formatTokenAmount(grant.amount_per_run, decimals)} {asset?.code ?? "TOKEN"} per run ·
-                      {" "}{formatTokenAmount(grant.remaining_amount, decimals)} remaining ·
-                      {" "}{formatIntervalSeconds(Number(grant.interval_seconds))}
-                    </div>
-                    <div className="mt-1 font-mono text-[11px] text-muted-foreground">
-                      To {formatAddress(grant.to, 6, 4)} · Due {dueAt.toLocaleString()}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 gap-2">
+                    <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                      <div className="min-w-36 rounded-lg border border-info/15 bg-info-container/50 px-3 py-2 text-center">
+                        <div className="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">Next run</div>
+                        <div className="mt-0.5 font-heading text-sm font-bold text-foreground tabular-nums">
+                          {grant.enabled
+                            ? formatCountdown(dueAt.getTime(), clockNow)
+                            : "Paused"}
+                        </div>
+                        <div className="mt-0.5 text-[10px] text-muted-foreground">{dueAt.toLocaleString()}</div>
+                      </div>
                     {grant.enabled && (
                       <Button
                         type="button"
@@ -633,8 +703,9 @@ export function VaultAutomationsTab({
                         Cancel
                       </Button>
                     )}
+                    </div>
                   </div>
-                </div>
+                </article>
               )
             })}
           </div>
@@ -925,6 +996,9 @@ export function VaultAutomationsTab({
                           </td>
                           <td className="px-4 py-3.5 align-middle text-xs text-muted-foreground tabular-nums">
                             {formatDateTime(intent.next_run_at)}
+                            <div className="mt-1 font-semibold text-foreground">
+                              {formatCountdown(Date.parse(intent.next_run_at), clockNow)}
+                            </div>
                           </td>
                           <td className="px-4 py-3.5 align-middle">
                             <Badge className="h-6 rounded-md border-transparent bg-warning-container px-2.5 text-xs font-semibold text-on-warning-container">
@@ -1220,25 +1294,29 @@ export function VaultAutomationsTab({
             <div className="space-y-1.5">
               <div className="space-y-1.5">
                 <Label htmlFor="auto-interval">Cadence</Label>
-                <select
-                  id="auto-interval"
+                <Select
                   value={intervalPreset}
-                  onChange={(event) => {
-                    setIntervalPreset(event.target.value)
-                    if (event.target.value !== "custom") {
-                      setCustomInterval(event.target.value)
+                  onValueChange={(value) => {
+                    if (!value) return
+                    setIntervalPreset(value)
+                    if (value !== "custom") {
+                      setCustomInterval(value)
                     }
                   }}
                   disabled={creating}
-                  className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
                 >
+                  <SelectTrigger id="auto-interval" className="h-9 w-full bg-background">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
                   {INTERVAL_PRESETS.map((preset) => (
-                    <option key={preset.value} value={String(preset.value)}>
+                    <SelectItem key={preset.value} value={String(preset.value)}>
                       {preset.label}
-                    </option>
+                    </SelectItem>
                   ))}
-                  <option value="custom">Custom (seconds)</option>
-                </select>
+                    <SelectItem value="custom">Custom (seconds)</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 

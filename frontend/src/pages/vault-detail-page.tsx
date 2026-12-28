@@ -183,9 +183,17 @@ export function VaultDetailPage() {
 
   const networkLabel =
     config.network === "testnet" ? "Stellar Testnet" : "Stellar Mainnet"
-  const stablecoin = config.assets.find((asset) => asset.code === "USDC")
-  const usdcBalance =
-    stablecoin && details ? details.balances[stablecoin.contractId] : undefined
+  const totalAssetValue = details
+    ? config.assets.reduce((total, asset) => {
+        const balance = details.balances[asset.contractId]?.value
+        return balance === null || balance === undefined
+          ? total
+          : total + Number(balance) / 10 ** asset.decimals * asset.usdPrice
+      }, 0)
+    : null
+  const hasBalanceError = details
+    ? config.assets.some((asset) => details.balances[asset.contractId]?.value == null)
+    : false
   const pendingProposals =
     details?.proposals.filter((proposal) => !proposal.executed) ?? []
 
@@ -310,18 +318,20 @@ export function VaultDetailPage() {
             className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
           >
             <KpiCard
-              label="USDC Balance"
+              label="Total Asset Value Held"
               value={
-                usdcBalance?.value !== null &&
-                usdcBalance?.value !== undefined &&
-                stablecoin
-                  ? `${formatTokenAmount(usdcBalance.value, stablecoin.decimals)}`
+                totalAssetValue !== null && !hasBalanceError
+                  ? new Intl.NumberFormat(undefined, {
+                      style: "currency",
+                      currency: "USD",
+                      maximumFractionDigits: 2,
+                    }).format(totalAssetValue)
                   : "—"
               }
               footer={
-                usdcBalance?.error
+                hasBalanceError
                   ? "Unable to fetch balance"
-                  : "Live Soroban USDC reserve"
+                  : `${config.assets.length} assets included`
               }
             />
             <KpiCard

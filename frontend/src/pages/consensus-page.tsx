@@ -591,7 +591,7 @@ export function ConsensusPage() {
                           <td className="px-5 py-4 text-right align-middle" onClick={(event) => event.stopPropagation()}>
                             {canApprove ? (
                               <Button size="sm" onClick={() => void approveAutomation(record)} disabled={busyId !== null} className="h-8 rounded-lg bg-success px-4 text-xs font-semibold text-success-foreground hover:bg-success/90">
-                                {busyId === key ? <LoaderCircle className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+                                {busyId === key && <LoaderCircle className="size-3.5 animate-spin" />}
                                 Approve
                               </Button>
                             ) : approved && !activated ? (
