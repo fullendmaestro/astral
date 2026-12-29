@@ -17,7 +17,7 @@ The interface is organized around five core capabilities:
 - **Automations** — scheduled or event-driven treasury operations and recurring workflows.
 - **Consensus** — approvals, quorum, signer coordination, and execution status.
 
-The product uses a **Centered Workspace Shell** with a compact horizontal navigation bar. There is no persistent sidebar. The application content sits in a centered, responsive main container (typically Tailwind `max-w-5xl`) with consistent horizontal padding. A compact top navigation provides access to the core capabilities, while each page header includes an always-available **Astral Intent Command Bar** and a context-appropriate primary action.
+The product uses a **Centered Workspace Shell** with a compact horizontal navigation bar. There is no persistent sidebar. The application content sits in a centered, responsive main container (typically Tailwind `max-w-5xl`) with consistent horizontal padding. A compact top navigation provides access to Vault, Consensus, and Analytics. Page-level intent and action controls should appear only where the page has a supported workflow for them.
 
 The interface should feel dependable, precise, calm, and operationally clear. It is an institutional financial workspace, not a consumer banking app or a speculative crypto dashboard.
 
@@ -333,30 +333,15 @@ Do not add Raleway, Commissioner, or a separate Geist Mono dependency. Use Geist
 
 ### 6.1 Desktop shell
 
-At desktop widths (`1280px+`), use a persistent **Sidebar + Main Workspace** layout.
-
-- **Left sidebar (`w-64`, approximately 256px):** persistent navigation for the five Astral capabilities.
-- **Top utility bar (`h-16`, approximately 64px):** current page context, intent command bar, and relevant global actions.
-- **Main canvas:** flexible content area with a cool alabaster background and generous spacing.
-- **Vault selector:** located near the top of the sidebar.
-- **Connected signer / account status:** located near the bottom of the sidebar.
-- **Intent command bar:** available from the top utility area and clearly discoverable.
-
-The command bar placeholder is:
-
-> Describe a policy, transfer, or stream...
-
-The intent bar should communicate that the user is expressing an intent, not directly authorizing an irreversible transaction. Provide a review and confirmation step before submitting on-chain actions.
+At desktop widths, use the compact centered horizontal navigation described in Section 14. The page content remains in a responsive `max-w-5xl` container over the alabaster canvas. Do not add a persistent sidebar or an unsupported global command bar. If an intent command is added to a page, it must lead to a review and confirmation step before any on-chain action is submitted.
 
 ### 6.2 Navigation
 
 Use the following capability order unless the product's information architecture requires a justified change:
 
-1. Observatory
-2. Vault
-3. Policy
-4. Automations
-5. Consensus
+1. Vault
+2. Consensus
+3. Analytics
 
 Navigation should make the active capability obvious through a tonal background, text contrast, and a clear active indicator. Avoid relying only on an icon or color.
 
@@ -701,17 +686,19 @@ For proposal rows, show identifiers, transaction type, amount, created/expiry ti
 
 For automation rows, show the automation name and supporting metadata, type, trigger/cadence, next release, amount, status, and a concise action affordance. Use secondary tabs for categories such as recurring payments, milestone releases, and conditional rules.
 
-### 14.5 Dashboard and analytics patterns
+### 14.5 Analytics page
 
-The Analytics reference establishes a clear hierarchy:
+The current Analytics page is an intentional unavailable-data state because historical activity reporting is not available yet. Keep the page concise and centered within the shared workspace shell:
 
-1. A row of compact KPI cards.
-2. A chart and allocation panel arranged as a two-column grid on desktop.
-3. A full-width recent activity table below.
+- Show the page title, **Analytics**, at the upper left of the content area.
+- Place one white, bordered card (`max-w-3xl`) centered in the content column.
+- Center a muted chart icon above the title **Activity reporting is not available yet**.
+- Use the supporting sentence **Historical activity data isn’t available yet.**
+- Provide an outlined **Return to vaults** action linking to `/vault`.
+- Do not show placeholder metrics, fabricated chart values, date filters, or empty activity tables while historical data is unavailable.
+- Keep the unavailable state responsive and accessible, with semantic heading order and an accessible icon treatment.
 
-KPI cards should use a white surface, thin border, subtle shadow, compact uppercase label, prominent value, and a small muted comparison or explanatory line. Highlight positive or healthy values with the success token, not with decorative color.
-
-Charts should be simple and legible. Use grouped bars for inflow/outflow comparisons, a restrained legend, minimal grid lines, and clear month labels. Vault allocations may use horizontal progress bars with category labels, amounts, and percentages. Keep chart panels aligned in height when placed side by side.
+When historical activity data is introduced, this section can expand into the reporting dashboard: a row of compact KPI cards, an inflow/outflow chart beside a vault allocation panel on desktop, and recent activity below. Render these panels only from available data, use chart tokens, show clear time ranges and asset units, and provide explicit loading, empty, and error states. Never imply sample or estimated values are observed treasury activity.
 
 ### 14.6 Tabs, badges, and actions
 
