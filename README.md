@@ -28,6 +28,10 @@ Testnet.
 The Analytics page is present, but historical activity reporting is not yet
 available.
 
+This is a Testnet work in progress. The repository currently has no license
+file; add the project’s chosen open-source license before presenting it as an
+open-source submission.
+
 ## Architecture
 
 ![Architecture diagram](https://github.com/user-attachments/assets/0b6b5e50-8577-4868-8b47-2491d0ccf3b4)
@@ -59,56 +63,85 @@ Astral has four parts, and only the contracts control funds:
 | Deposit transaction              | [`66e67e959dd8b41409347f280b1092d84e1e420d0992e09f18684edf48a84454`](https://stellar.expert/explorer/testnet/tx/66e67e959dd8b41409347f280b1092d84e1e420d0992e09f18684edf48a84454)                        |
 | Withdrawal execution transaction | [`09c606d34c5298d5d4fe82b9caf6286d2ec6ea43bd20f08a84626f5ca4f96331`](https://stellar.expert/explorer/testnet/tx/09c606d34c5298d5d4fe82b9caf6286d2ec6ea43bd20f08a84626f5ca4f96331)                        |
 
-## Run locally
+## How to run
 
-You need Node.js 22.23.4 or newer, pnpm, and a Stellar wallet configured for
-Testnet. To use the full app locally, run the frontend and backend in separate
-terminals.
+You need Node.js 22.23.4 or newer, pnpm 12.30.1, a Stellar wallet configured
+for Testnet, and a Supabase project. The frontend and backend use the Testnet
+factory, RPC, and token defaults shown in their checked-in environment
+examples.
 
-### 1. Configure the frontend
+### Configure the app
 
-```sh
-cd frontend
-pnpm install
-cp .env.example .env.local
-```
-
-Set `VITE_API_URL` to the backend URL (default `http://localhost:3000`). Check
-that the factory ID, network, RPC URL, and token IDs in `.env.local` match the
-Testnet deployment you intend to use.
-
-### 2. Configure and start the backend
+From the repository root, install dependencies and copy the example
+environment files:
 
 ```sh
-cd backend
-cp .env.example .env
+cd frontend && pnpm install && cp .env.example .env.local
+cd ../backend && pnpm install && cp .env.example .env
 ```
 
-Fill in the Supabase project URL, publishable key, and server-only secret key.
-Keep the secret key in the backend only. Configure the Stellar network and
-factory values to match the frontend.
+The frontend example sets `VITE_API_URL`, the Testnet network and RPC, the
+factory ID, and the USDC and XLM contract IDs. The app has a built-in Testnet
+EURC contract ID. In `backend/.env`, fill in `SUPABASE_URL`,
+`SUPABASE_PUBLISHABLE_KEY`, and the server-only `SUPABASE_SECRET_KEY`. Keep
+the secret key out of the frontend and do not commit either env file. The
+other backend values already point to the Testnet factory and local API
+defaults.
 
-Apply the Supabase migrations as described in the
-[backend setup guide](./backend/README.md), then start the API:
+Apply the Supabase migrations before using the registry or automation API.
+Follow the [backend setup guide](./backend/README.md#apply-the-supabase-migrations)
+to link the project and push migrations.
+
+### Start the demo
+
+From the repository root, run this command to start the API and Vite app:
 
 ```sh
-cd backend
-pnpm install
-pnpm dev
+pnpm --dir backend dev & pnpm --dir frontend dev
 ```
 
-### 3. Start the frontend
+Open [http://localhost:5173](http://localhost:5173), connect a Testnet wallet,
+and create or open a vault. The API listens at `http://localhost:3000` by
+default.
 
-In a second terminal:
+## Testnet CLI wallets and Varial
+
+The CLI scripts are optional; they prepare local Testnet accounts for
+development and demos. Run them from the repository root, in this order:
 
 ```sh
-cd frontend
-pnpm dev
+./scripts/accounts.sh
+./scripts/swap-fund.sh
 ```
 
-Open [http://localhost:5173](http://localhost:5173). Connect a Testnet wallet
-to create or access vaults. To prepare the local Stellar CLI member identities
-used for on-chain development, run `./accounts.sh` from the repository root.
+`accounts.sh` creates and funds `alice`, `bob`, `carol`, `dave`, `eve`, `frank`,
+and `grace` in the Stellar CLI key store, then attempts to add USDC and EURC
+trustlines. It can be rerun; a trustline submission may warn if the line
+already exists or the account lacks the XLM reserve. `swap-fund.sh` sends 100
+Testnet XLM through a strict-send path payment to USDC and another 100 XLM to
+EURC for each identity. It spends 200 XLM per account plus fees. Received token
+amounts depend on Testnet liquidity; the script currently accepts a minimum of
+one stroop. Only run it on the intended Testnet identities.
+
+CLI identities are stored separately from Varial and must be imported before
+they can be selected in the browser wallet. The [Stellar Foundation announcement](https://stellar.org/blog/foundation-news/freighter-is-now-varial)
+confirms Varial supports secret-key import. Varial's [current import guide](https://help.varialwallet.com/article/iev57sxvkc-import-an-existing-wallet)
+documents importing a recovery phrase, so exact secret-key menu labels may
+vary by app version. For each identity, run the following locally and import
+the resulting secret directly into the official Varial app or browser
+extension:
+
+```sh
+stellar keys secret alice
+```
+
+Repeat with `bob`, `carol`, `dave`, `eve`, `frank`, or `grace` as needed. This
+command prints the private key to the terminal. Do not paste it into chat,
+README files, issues, screenshots, shell scripts, or environment files. Use
+only these Testnet demo keys, and confirm the public address in Varial matches
+`stellar keys public-key <identity>` before connecting to Astral. If Varial's
+current UI does not offer secret-key import, follow its latest official
+instructions rather than entering the key into another site or tool.
 
 ## Developer commands
 

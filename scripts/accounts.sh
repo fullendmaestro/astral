@@ -35,4 +35,3 @@ for acct in "${ACCOUNTS[@]}"; do
       || echo "     [warn] send failed (may already have trustline or insufficient XLM)"
   done
 done
-```[cite: 6]
